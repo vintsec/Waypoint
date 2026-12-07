@@ -1,0 +1,6 @@
+{
+  "name": "Waypoint",
+  "description": "A Letterboxd-inspired visual travel passport, field diary, and itinerary builder for treks, museums, and getaways.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

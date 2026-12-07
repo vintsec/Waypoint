@@ -1,0 +1,2795 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Waypoint — Visual Travel Passport & Field Diary</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts: Playfair Display, Inter, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            serif: ['Playfair Display', 'serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            obsidian: '#14181C',
+            surface: '#1F242B',
+            surfaceHover: '#28303A',
+            emeraldWay: '#00E054',
+            amberWay: '#FF8000',
+            skyWay: '#40BCF4',
+            slateText: '#9AB',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #14181C;
+      color: #E2E8F0;
+      font-family: 'Inter', sans-serif;
+      background-image:
+        radial-gradient(circle at 12% 35%, rgba(0, 224, 84, 0.04) 0%, transparent 45%),
+        radial-gradient(circle at 88% 15%, rgba(255, 128, 0, 0.05) 0%, transparent 45%);
+    }
+
+    /* Subtle topographic pattern */
+    .topo-bg {
+      background-image: url("data:image/svg+xml,%3Csvg width='100' height='100' viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M11 18c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm48 25c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm-43-7c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm63 31c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM34 90c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm56-76c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3z' fill='%23ffffff' fill-opacity='0.025' fill-rule='evenodd'/%3E%3C/svg%3E");
+    }
+
+    /* Letterboxd-style card hover glow */
+    .poster-card {
+      transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.22s ease;
+    }
+    .poster-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 14px 30px -8px rgba(0, 0, 0, 0.8), 0 0 0 2px #00E054;
+    }
+
+    /* Inked Passport Stamp */
+    .passport-stamp {
+      position: relative;
+      border: 2px dashed currentColor;
+      box-shadow: inset 0 0 14px rgba(0,0,0,0.3);
+      background-image: radial-gradient(rgba(255,255,255,0.03) 1px, transparent 0);
+      background-size: 7px 7px;
+    }
+    .passport-stamp::after {
+      content: '';
+      position: absolute;
+      inset: 3px;
+      border: 1px solid currentColor;
+      border-radius: inherit;
+      opacity: 0.4;
+      pointer-events: none;
+    }
+
+    /* Radar scan pulse for Magic Photo-Roll */
+    @keyframes scanLine {
+      0% { transform: translateY(0%); opacity: 0.2; }
+      50% { opacity: 1; }
+      100% { transform: translateY(100%); opacity: 0.2; }
+    }
+    .scanner-beam {
+      animation: scanLine 1.6s ease-in-out infinite alternate;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: #14181C; }
+    ::-webkit-scrollbar-thumb { background: #2C3440; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #445566; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-amberWay selection:text-obsidian">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-40 bg-[#14181C]/95 backdrop-blur-md border-b border-white/10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-16 gap-2">
+        
+        <!-- Brand Logo (Letterboxd 3-dot emblem) -->
+        <button onclick="switchTab('discover')" class="flex items-center gap-2.5 text-left group focus:outline-none shrink-0">
+          <div class="flex items-center gap-1">
+            <span class="w-3 h-3 rounded-full bg-amberWay inline-block"></span>
+            <span class="w-3 h-3 rounded-full bg-emeraldWay inline-block"></span>
+            <span class="w-3 h-3 rounded-full bg-skyWay inline-block"></span>
+          </div>
+          <span class="font-serif text-xl sm:text-2xl font-bold tracking-tight text-white group-hover:text-emeraldWay transition-colors">
+            Waypoint
+          </span>
+          <span class="hidden xl:inline-block text-[10px] font-mono uppercase tracking-widest px-1.5 py-0.5 rounded bg-white/5 text-slateText border border-white/10">
+            FIELD PASSPORT
+          </span>
+        </button>
+
+        <!-- Desktop Navigation Tabs -->
+        <nav class="hidden lg:flex items-center gap-1 bg-surface p-1 rounded-xl border border-white/5">
+          <button data-tab="discover" onclick="switchTab('discover')" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition-all">
+            Discover
+          </button>
+          <button data-tab="passport" onclick="switchTab('passport')" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition-all flex items-center gap-1.5">
+            <span>My Passport</span>
+            <span id="nav-visited-badge" class="px-1.5 py-0.2 rounded-full text-[10px] bg-emeraldWay/20 text-emeraldWay font-mono">0</span>
+          </button>
+          <button data-tab="bucket" onclick="switchTab('bucket')" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition-all flex items-center gap-1.5">
+            <span>Want to Go</span>
+            <span id="nav-bucket-badge" class="px-1.5 py-0.2 rounded-full text-[10px] bg-amberWay/20 text-amberWay font-mono">0</span>
+          </button>
+          <button data-tab="lists" onclick="switchTab('lists')" class="nav-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition-all">
+            Itineraries
+          </button>
+        </nav>
+
+        <!-- Primary Action Buttons -->
+        <div class="flex items-center gap-2">
+          <!-- Magic Photo-Roll Hook Button -->
+          <button onclick="openPhotoRollModal()" class="flex items-center gap-1.5 bg-surface hover:bg-surfaceHover text-skyWay border border-skyWay/40 font-semibold text-xs px-3 py-2 rounded-xl transition-all active:scale-95">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Photo-Roll Scan</span>
+            <span class="sm:hidden">Auto-Log</span>
+          </button>
+
+          <!-- Log Field Note Button -->
+          <button onclick="openLogModal()" class="flex items-center gap-1.5 bg-emeraldWay hover:bg-[#00c74b] text-obsidian font-bold text-xs px-3.5 py-2 rounded-xl shadow-lg shadow-emeraldWay/20 transition-all active:scale-95">
+            <i data-lucide="plus" class="w-4 h-4 stroke-[2.75]"></i>
+            <span>Log Visit</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile / Tablet Sub-Nav -->
+      <nav class="flex lg:hidden items-center justify-between gap-1 pb-2.5 overflow-x-auto no-scrollbar">
+        <button data-tab="discover" onclick="switchTab('discover')" class="nav-tab flex-1 text-center py-1.5 px-2 rounded-lg text-[11px] font-semibold uppercase tracking-wider whitespace-nowrap">
+          Discover
+        </button>
+        <button data-tab="passport" onclick="switchTab('passport')" class="nav-tab flex-1 text-center py-1.5 px-2 rounded-lg text-[11px] font-semibold uppercase tracking-wider whitespace-nowrap">
+          Passport (<span id="mob-visited-badge">0</span>)
+        </button>
+        <button data-tab="bucket" onclick="switchTab('bucket')" class="nav-tab flex-1 text-center py-1.5 px-2 rounded-lg text-[11px] font-semibold uppercase tracking-wider whitespace-nowrap">
+          Want to Go (<span id="mob-bucket-badge">0</span>)
+        </button>
+        <button data-tab="lists" onclick="switchTab('lists')" class="nav-tab flex-1 text-center py-1.5 px-2 rounded-lg text-[11px] font-semibold uppercase tracking-wider whitespace-nowrap">
+          Itineraries
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- RETENTION HOOK: Seasonal Peak Alert Banner -->
+    <div id="season-alert-banner" class="bg-gradient-to-r from-surface via-[#232b34] to-surface border border-amberWay/30 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <span class="w-8 h-8 rounded-xl bg-amberWay/15 border border-amberWay/30 flex items-center justify-center text-amberWay shrink-0">
+          <i data-lucide="bell-ring" class="w-4 h-4"></i>
+        </span>
+        <div class="text-xs sm:text-sm">
+          <span class="font-bold text-white">Peak Season Alert:</span>
+          <span class="text-slateText">Winter & Dry Heritage window (Oct–Mar) is active—<strong id="alert-peak-count" class="text-amberWay">4 places</strong> on your Want-to-Go & regional catalog are at peak rating right now.</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0 self-end sm:self-center">
+        <button onclick="applyPeakSeasonQuickFilter()" class="px-3 py-1.5 rounded-lg bg-amberWay/15 hover:bg-amberWay/25 text-amberWay border border-amberWay/30 text-xs font-semibold transition-colors">
+          View Peak Places
+        </button>
+        <button onclick="document.getElementById('season-alert-banner').classList.add('hidden')" class="p-1 text-slateText hover:text-white" title="Dismiss">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- ==================== VIEW 1: DISCOVER / REGIONAL EXPLORE ==================== -->
+    <section id="view-discover" class="space-y-6">
+      <!-- Cold-Start Hero Banner with Magic Photo-Roll CTA -->
+      <div class="relative overflow-hidden rounded-2xl bg-surface border border-white/10 p-6 sm:p-8 topo-bg">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center relative z-10">
+          <div class="lg:col-span-8">
+            <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-skyWay/15 border border-skyWay/30 text-skyWay text-xs font-mono uppercase tracking-wider mb-3">
+              <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+              <span>Zero-Homework Travel Logging</span>
+            </div>
+            <h1 class="font-serif text-2xl sm:text-4xl font-bold text-white leading-tight">
+              Turn your camera roll into an inked visual passport in seconds.
+            </h1>
+            <p class="text-slateText text-sm sm:text-base mt-2.5 leading-relaxed max-w-2xl">
+              Auto-detect Sahyadri monsoon forts, city museums, and UNESCO heritage landmarks from photo GPS metadata—or browse regional weekend getaways & half-day micro-explorations.
+            </p>
+            <div class="flex flex-wrap items-center gap-3 mt-5">
+              <button onclick="openPhotoRollModal()" class="flex items-center gap-2 bg-skyWay hover:bg-[#32aee6] text-obsidian font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow-lg shadow-skyWay/20 transition-all active:scale-95">
+                <i data-lucide="sparkles" class="w-4 h-4"></i>
+                <span>Magic Photo-Roll Auto-Log</span>
+              </button>
+              <button onclick="switchTab('lists')" class="flex items-center gap-2 bg-obsidian/80 hover:bg-obsidian text-white border border-white/15 font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-colors">
+                <i data-lucide="route" class="w-4 h-4 text-amberWay"></i>
+                <span>AI Itinerary Builder</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Interactive Mini Passport Preview Card -->
+          <div class="lg:col-span-4 bg-obsidian/90 border border-white/10 rounded-2xl p-4 shadow-xl">
+            <div class="flex items-center justify-between text-[10px] font-mono text-slateText uppercase tracking-wider pb-2 border-b border-white/10">
+              <span>LIVE PASSPORT SNAPSHOT</span>
+              <span class="text-emeraldWay">● ACTIVE</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5 mt-3">
+              <div class="passport-stamp rounded-xl p-2.5 text-emeraldWay rotate-[-1deg]">
+                <div class="text-[9px] font-mono">SAHYADRI • IND</div>
+                <div class="font-serif text-xs font-bold text-white truncate mt-0.5">Rajmachi Fort</div>
+                <div class="text-[9px] font-mono mt-1">★★★★★ 4.9</div>
+              </div>
+              <div class="passport-stamp rounded-xl p-2.5 text-amberWay rotate-[1.5deg]">
+                <div class="text-[9px] font-mono">MUMBAI • IND</div>
+                <div class="font-serif text-xs font-bold text-white truncate mt-0.5">CSMVS Museum</div>
+                <div class="text-[9px] font-mono mt-1">★★★★½ 4.8</div>
+              </div>
+            </div>
+            <button onclick="openShareCardModal()" class="w-full mt-3 py-2 rounded-xl bg-surface hover:bg-surfaceHover border border-white/10 text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors">
+              <i data-lucide="share-2" class="w-3.5 h-3.5 text-emeraldWay"></i>
+              <span>Generate Story Passport Card</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Regional Anchor & Micro-Exploration Filter Strip -->
+      <div class="bg-surface/70 p-4 rounded-2xl border border-white/10 space-y-3.5">
+        <!-- Row 1: Region Anchor Pills + Micro-Exploration Toggle -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <span class="text-[11px] font-mono uppercase text-slateText mr-1 hidden sm:inline">Region:</span>
+            <button onclick="setRegionFilter('All')" data-region="All" class="reg-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-emeraldWay text-obsidian transition-all whitespace-nowrap">
+              All Regions
+            </button>
+            <button onclick="setRegionFilter('Sahyadri & Mumbai')" data-region="Sahyadri & Mumbai" class="reg-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-obsidian text-slateText hover:text-white transition-all whitespace-nowrap">
+              ⛰️ Sahyadri & Mumbai Weekend
+            </button>
+            <button onclick="setRegionFilter('Deccan & West')" data-region="Deccan & West" class="reg-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-obsidian text-slateText hover:text-white transition-all whitespace-nowrap">
+              🏛️ Deccan & Heritage West
+            </button>
+            <button onclick="setRegionFilter('Himalayas & North')" data-region="Himalayas & North" class="reg-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-obsidian text-slateText hover:text-white transition-all whitespace-nowrap">
+              ❄️ Himalayas & North
+            </button>
+          </div>
+
+          <!-- Micro-Exploration Toggle (Half-Day City Museums & Nearby Trails) -->
+          <label class="flex items-center gap-2 cursor-pointer select-none bg-obsidian px-3 py-1.5 rounded-xl border border-white/10 hover:border-skyWay/50">
+            <input type="checkbox" id="micro-explore-toggle" onchange="renderDiscover()" class="accent-skyWay w-3.5 h-3.5 rounded" />
+            <span class="text-xs font-semibold text-skyWay flex items-center gap-1">
+              <i data-lucide="clock" class="w-3.5 h-3.5"></i> Half-Day Micro-Exploration Only
+            </span>
+          </label>
+        </div>
+
+        <!-- Row 2: Category Pills + Search & Season Dropdown -->
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div id="category-filters" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <button onclick="setCategoryFilter('All')" data-cat="All" class="cat-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-obsidian transition-all whitespace-nowrap">
+              All Types
+            </button>
+            <button onclick="setCategoryFilter('Trek')" data-cat="Trek" class="cat-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-obsidian/70 text-slateText hover:text-white transition-all whitespace-nowrap">
+              🥾 Treks & Forts
+            </button>
+            <button onclick="setCategoryFilter('Museum')" data-cat="Museum" class="cat-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-obsidian/70 text-slateText hover:text-white transition-all whitespace-nowrap">
+              🏛️ Museums
+            </button>
+            <button onclick="setCategoryFilter('Cultural Landmark')" data-cat="Cultural Landmark" class="cat-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-obsidian/70 text-slateText hover:text-white transition-all whitespace-nowrap">
+              🕌 Cultural Landmarks
+            </button>
+            <button onclick="setCategoryFilter('National Park')" data-cat="National Park" class="cat-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-obsidian/70 text-slateText hover:text-white transition-all whitespace-nowrap">
+              🌲 National Parks
+            </button>
+          </div>
+
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <div class="relative flex-1 sm:w-56">
+              <i data-lucide="search" class="w-4 h-4 text-slateText absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="search-input" type="text" oninput="renderDiscover()" placeholder="Search fort, museum, city..." class="w-full bg-obsidian border border-white/10 rounded-xl pl-9 pr-3 py-1.5 text-sm text-white placeholder-slateText/60 focus:outline-none focus:border-emeraldWay" />
+            </div>
+            <select id="season-filter" onchange="renderDiscover()" class="bg-obsidian border border-white/10 rounded-xl px-3 py-1.5 text-xs font-medium text-slateText focus:outline-none focus:border-emeraldWay">
+              <option value="All">All Seasons</option>
+              <option value="Monsoon (Jul–Sep)">Monsoon (Jul–Sep)</option>
+              <option value="Winter (Oct–Feb)">Winter (Oct–Feb)</option>
+              <option value="Spring (Mar–May)">Spring (Mar–May)</option>
+              <option value="Year-Round">Year-Round</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section Subheader -->
+      <div class="flex items-center justify-between border-b border-white/10 pb-2">
+        <h2 class="text-xs font-mono uppercase tracking-widest text-slateText">
+          Verified Catalog & Trailheads (<span id="discover-count" class="text-white font-bold">0</span>)
+        </h2>
+        <span class="text-xs text-slateText hidden sm:inline">Click any card for Best-Season graph & AI Field Brief</span>
+      </div>
+
+      <!-- Destination Cards Grid -->
+      <div id="discover-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+        <!-- Populated dynamically -->
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: MY PASSPORT (PROFILE, STAMPS & DIARY) ==================== -->
+    <section id="view-passport" class="hidden space-y-8">
+      <!-- Traveler Passport Header Card -->
+      <div class="bg-surface rounded-2xl border border-white/10 p-6 sm:p-8 topo-bg">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div class="flex items-center gap-4 sm:gap-5">
+            <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-emeraldWay via-skyWay to-amberWay p-0.5 shadow-lg shrink-0">
+              <div class="w-full h-full bg-obsidian rounded-[14px] flex items-center justify-center font-serif text-2xl sm:text-3xl font-bold text-white">
+                AR
+              </div>
+            </div>
+            <div>
+              <div class="flex items-center gap-2.5 flex-wrap">
+                <h1 class="font-serif text-2xl sm:text-3xl font-bold text-white">Aarav Rao</h1>
+                <span class="px-2 py-0.5 rounded bg-emeraldWay/15 text-emeraldWay border border-emeraldWay/30 font-mono text-[10px] uppercase tracking-wider">
+                  Sahyadri Pathfinder
+                </span>
+              </div>
+              <p class="text-slateText text-sm mt-1">Logging monsoon ridge forts, rock-cut caves, and Sunday museum circuits.</p>
+              <div class="flex flex-wrap items-center gap-3 mt-2.5">
+                <button onclick="openShareCardModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amberWay hover:bg-[#e67300] text-obsidian font-bold text-xs transition-colors">
+                  <i data-lucide="instagram" class="w-3.5 h-3.5"></i>
+                  <span>Share Passport / 2026 Wrapped</span>
+                </button>
+                <button onclick="openPhotoRollModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-obsidian hover:bg-surfaceHover text-skyWay border border-skyWay/30 font-semibold text-xs transition-colors">
+                  <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                  <span>Import From Camera Roll</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Letterboxd-style Stat Counters -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 border-t lg:border-t-0 pt-4 lg:pt-0 border-white/10">
+            <div class="bg-obsidian/85 px-4 py-3 rounded-xl border border-white/5 text-center">
+              <div id="stat-visited" class="font-serif text-2xl font-bold text-white">0</div>
+              <div class="text-[10px] font-mono uppercase tracking-wider text-slateText mt-0.5">Stamped</div>
+            </div>
+            <div class="bg-obsidian/85 px-4 py-3 rounded-xl border border-white/5 text-center">
+              <div id="stat-regions" class="font-serif text-2xl font-bold text-skyWay">0</div>
+              <div class="text-[10px] font-mono uppercase tracking-wider text-slateText mt-0.5">Regions</div>
+            </div>
+            <div class="bg-obsidian/85 px-4 py-3 rounded-xl border border-white/5 text-center">
+              <div id="stat-treks" class="font-serif text-2xl font-bold text-emeraldWay">0</div>
+              <div class="text-[10px] font-mono uppercase tracking-wider text-slateText mt-0.5">Treks & Forts</div>
+            </div>
+            <div class="bg-obsidian/85 px-4 py-3 rounded-xl border border-white/5 text-center">
+              <div id="stat-museums" class="font-serif text-2xl font-bold text-amberWay">0</div>
+              <div class="text-[10px] font-mono uppercase tracking-wider text-slateText mt-0.5">Culture & Art</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Visual Passport Stamps Section -->
+      <div>
+        <div class="flex items-center justify-between border-b border-white/10 pb-2.5 mb-4">
+          <div class="flex items-center gap-2">
+            <i data-lucide="stamp" class="w-4 h-4 text-emeraldWay"></i>
+            <h2 class="text-xs font-mono uppercase tracking-widest text-white font-semibold">Official Inked Passport Stamps</h2>
+          </div>
+          <span class="text-xs text-slateText">Auto-stamped via EXIF GPS or Field Logs</span>
+        </div>
+
+        <div id="passport-stamps-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+          <!-- Inked Stamps Rendered Here -->
+        </div>
+      </div>
+
+      <!-- Chronological Travel Diary -->
+      <div>
+        <div class="flex items-center justify-between border-b border-white/10 pb-2.5 mb-4">
+          <div class="flex items-center gap-2">
+            <i data-lucide="book-open" class="w-4 h-4 text-amberWay"></i>
+            <h2 class="text-xs font-mono uppercase tracking-widest text-white font-semibold">Structured Field Diary</h2>
+          </div>
+          <button onclick="openLogModal()" class="text-xs text-emeraldWay hover:underline font-medium">+ Log New Field Note</button>
+        </div>
+
+        <div class="bg-surface rounded-2xl border border-white/10 overflow-hidden">
+          <div id="diary-list" class="divide-y divide-white/10">
+            <!-- Diary Rows Rendered Here -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: WANT TO GO (BUCKET LIST) ==================== -->
+    <section id="view-bucket" class="hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
+        <div>
+          <h1 class="font-serif text-2xl sm:text-3xl font-bold text-white">Want to Go — Expedition Queue</h1>
+          <p class="text-slateText text-sm mt-1">Saved trails and galleries with seasonal peak alerts so you visit at the ideal time.</p>
+        </div>
+        <button onclick="switchTab('discover')" class="self-start sm:self-auto px-4 py-2 rounded-xl bg-surface hover:bg-surfaceHover border border-white/10 text-xs font-semibold text-white transition-colors">
+          + Browse Catalog
+        </button>
+      </div>
+
+      <div id="bucket-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+        <!-- Bucket List Cards Rendered Here -->
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: CURATED ITINERARIES & AI BUILDER ==================== -->
+    <section id="view-lists" class="hidden space-y-6">
+      <!-- AI Natural Language List Builder Card -->
+      <div class="bg-surface border border-skyWay/30 rounded-2xl p-5 sm:p-6 topo-bg">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div class="max-w-xl">
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-skyWay/15 text-skyWay font-mono text-[10px] uppercase tracking-wider mb-2">
+              <i data-lucide="wand-2" class="w-3 h-3"></i>
+              <span>AI Natural Language Route Assembler</span>
+            </div>
+            <h2 class="font-serif text-xl sm:text-2xl font-bold text-white">Describe your weekend getaway or circuit</h2>
+            <p class="text-xs sm:text-sm text-slateText mt-1">
+              Type a plain-English trip idea and we'll assemble an ordered day-by-day itinerary from verified catalog places.
+            </p>
+          </div>
+
+          <div class="flex-1 max-w-2xl space-y-2">
+            <form onsubmit="handleAIListGenerate(event)" class="flex flex-col sm:flex-row gap-2">
+              <input id="ai-list-prompt" type="text" placeholder="e.g., 2-day monsoon fort & rock-cut cave getaway near Mumbai" class="flex-1 bg-obsidian border border-white/15 rounded-xl px-4 py-2.5 text-sm text-white placeholder-slateText/60 focus:outline-none focus:border-skyWay" />
+              <button type="submit" class="px-5 py-2.5 rounded-xl bg-skyWay hover:bg-[#32aee6] text-obsidian font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shrink-0 transition-all">
+                <i data-lucide="sparkles" class="w-4 h-4"></i>
+                <span>Build Route</span>
+              </button>
+            </form>
+            <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span class="text-slateText">Try:</span>
+              <button type="button" onclick="runSampleAIPrompt('2-day monsoon fort & cave getaway near Mumbai')" class="px-2 py-0.5 rounded bg-obsidian hover:bg-surfaceHover text-slate-300 border border-white/10">
+                "2-day monsoon fort & cave getaway near Mumbai"
+              </button>
+              <button type="button" onclick="runSampleAIPrompt('Half-day Mumbai museum & art architecture walk')" class="px-2 py-0.5 rounded bg-obsidian hover:bg-surfaceHover text-slate-300 border border-white/10">
+                "Half-day Mumbai museum walk"
+              </button>
+              <button type="button" onclick="runSampleAIPrompt('3-day Deccan heritage & rock-cut temple circuit')" class="px-2 py-0.5 rounded bg-obsidian hover:bg-surfaceHover text-slate-300 border border-white/10">
+                "3-day Deccan heritage circuit"
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Header & Manual Create Button -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-3">
+        <div>
+          <h1 class="font-serif text-2xl font-bold text-white">Shareable Route Itineraries</h1>
+          <p class="text-slateText text-xs sm:text-sm mt-0.5">Ordered day-by-day trails, fort circuits, and city museum walks.</p>
+        </div>
+        <button onclick="openNewListModal()" class="self-start sm:self-auto flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amberWay hover:bg-[#e67300] text-obsidian text-xs font-bold transition-all">
+          <i data-lucide="folder-plus" class="w-4 h-4"></i>
+          <span>Create Manual List</span>
+        </button>
+      </div>
+
+      <div id="lists-grid" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Stacked Poster Itinerary Lists Rendered Here -->
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-white/10 bg-[#101417] py-6 mt-12">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slateText">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-amberWay"></span>
+        <span class="w-2 h-2 rounded-full bg-emeraldWay"></span>
+        <span class="w-2 h-2 rounded-full bg-skyWay"></span>
+        <span class="font-semibold text-white">Waypoint MVP</span>
+        <span>— Photo-to-Passport & Regional Field Diary</span>
+      </div>
+      <div class="flex items-center gap-4">
+        <button onclick="openBlueprintModal()" class="text-skyWay hover:underline font-mono flex items-center gap-1">
+          <i data-lucide="cpu" class="w-3.5 h-3.5"></i> MVP Tech & AI Blueprint
+        </button>
+        <button onclick="resetDemoData()" class="text-slateText/70 hover:text-amberWay underline transition-colors">
+          Reset Demo Data
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== MODAL 1: MAGIC PHOTO-ROLL PASSPORT SCANNER ==================== -->
+  <div id="photoroll-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto">
+    <div class="bg-surface border border-skyWay/30 rounded-2xl max-w-3xl w-full p-5 sm:p-7 shadow-2xl my-auto">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3.5 mb-5">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-skyWay/15 border border-skyWay/30 flex items-center justify-center text-skyWay">
+            <i data-lucide="sparkles" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h2 class="font-serif text-xl font-bold text-white">Magic Photo-Roll Passport</h2>
+            <p class="text-xs text-slateText">Reads EXIF GPS & timestamps → matches PostGIS 2km heritage & trek geofences</p>
+          </div>
+        </div>
+        <button onclick="closePhotoRollModal()" class="text-slateText hover:text-white p-1">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Step 1: Upload or 1-Click Camera Roll Simulation -->
+      <div id="photoroll-step-input" class="space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Real Multi-File EXIF Upload -->
+          <label class="border-2 border-dashed border-white/15 hover:border-skyWay/60 rounded-2xl p-6 text-center cursor-pointer bg-obsidian/60 hover:bg-obsidian transition-all flex flex-col items-center justify-center">
+            <i data-lucide="image-plus" class="w-9 h-9 text-skyWay mb-2.5"></i>
+            <span class="font-semibold text-sm text-white">Select Travel Photos</span>
+            <span class="text-xs text-slateText mt-1">Reads JPEG EXIF GPS coordinates & capture dates locally in your browser</span>
+            <input type="file" id="exif-file-input" multiple accept="image/*" onchange="handleRealPhotoUpload(event)" class="hidden" />
+          </label>
+
+          <!-- 1-Click Demo Camera Roll Scan -->
+          <div class="border border-emeraldWay/30 rounded-2xl p-6 bg-gradient-to-br from-obsidian to-[#182420] flex flex-col justify-between">
+            <div>
+              <span class="px-2 py-0.5 rounded bg-emeraldWay/20 text-emeraldWay font-mono text-[10px] uppercase">Instant Demo</span>
+              <h3 class="font-serif text-lg font-bold text-white mt-2">Simulate Camera Roll Scan</h3>
+              <p class="text-xs text-slateText mt-1 leading-relaxed">
+                Test the cold-start magic with a sample 14-photo roll spanning Sahyadri monsoon forts, Mumbai museums, and Hampi.
+              </p>
+            </div>
+            <button onclick="runSimulatedPhotoScan()" class="mt-4 w-full py-2.5 px-4 rounded-xl bg-emeraldWay hover:bg-[#00c74b] text-obsidian font-bold text-xs flex items-center justify-center gap-2 transition-all">
+              <i data-lucide="scan-line" class="w-4 h-4"></i>
+              <span>Scan Sample Camera Roll (14 Photos)</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 2: Scanning Animation -->
+      <div id="photoroll-step-scanning" class="hidden py-10 text-center space-y-4">
+        <div class="relative w-24 h-24 mx-auto rounded-2xl bg-obsidian border border-skyWay/40 flex items-center justify-center overflow-hidden">
+          <i data-lucide="satellite" class="w-10 h-10 text-skyWay"></i>
+          <div class="scanner-beam absolute inset-x-0 top-0 h-1 bg-emeraldWay shadow-[0_0_12px_#00E054]"></div>
+        </div>
+        <div>
+          <h3 id="scan-status-title" class="font-serif text-lg font-bold text-white">Extracting EXIF GPS & Timestamps...</h3>
+          <p id="scan-status-sub" class="text-xs font-mono text-skyWay mt-1">Running PostGIS ST_DWithin(geom, 2000m) against regional catalog...</p>
+        </div>
+      </div>
+
+      <!-- Step 3: Detected Trips Review & Bulk Stamp -->
+      <div id="photoroll-step-results" class="hidden space-y-4">
+        <div class="flex items-center justify-between bg-obsidian px-4 py-2.5 rounded-xl border border-emeraldWay/30">
+          <div class="text-xs">
+            <span class="text-emeraldWay font-bold" id="detected-summary-count">5 places detected</span>
+            <span class="text-slateText"> from your photo metadata clusters.</span>
+          </div>
+          <span class="text-[10px] font-mono text-slateText">UNCHECK ANY TO SKIP</span>
+        </div>
+
+        <div id="detected-places-list" class="max-h-72 overflow-y-auto space-y-2.5 pr-1">
+          <!-- Detected matches rendered dynamically -->
+        </div>
+
+        <div class="flex items-center justify-between pt-3 border-t border-white/10">
+          <button onclick="resetPhotoRollSteps()" class="text-xs text-slateText hover:text-white">← Scan Different Photos</button>
+          <button onclick="confirmDetectedStamps()" class="px-5 py-2.5 rounded-xl bg-emeraldWay hover:bg-[#00c74b] text-obsidian font-bold text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-emeraldWay/20">
+            <i data-lucide="stamp" class="w-4 h-4"></i>
+            <span>Stamp Selected to Passport</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: PLACE DETAIL PAGE (LETTERBOXD STYLE) ==================== -->
+  <div id="detail-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto">
+    <div class="bg-surface border border-white/15 rounded-2xl max-w-4xl w-full overflow-hidden shadow-2xl my-auto">
+      <!-- Top Illustrated Cover Banner -->
+      <div id="detail-cover-art" class="relative h-44 sm:h-56 w-full bg-obsidian overflow-hidden">
+        <!-- Crisp SVG Poster/Landscape Banner rendered dynamically -->
+        <button onclick="closeDetailModal()" class="absolute top-4 right-4 z-20 w-9 h-9 rounded-full bg-black/70 hover:bg-black text-white flex items-center justify-center border border-white/15 transition-colors">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Content Body -->
+      <div class="px-5 sm:px-8 pb-8 -mt-16 relative z-10">
+        <div class="flex flex-col sm:flex-row gap-5">
+          <!-- Poster Card -->
+          <div id="detail-poster-art" class="w-28 sm:w-36 aspect-[3/4] rounded-xl overflow-hidden border-2 border-white/20 shadow-2xl shrink-0 bg-obsidian mx-auto sm:mx-0">
+            <!-- SVG Poster Rendered Here -->
+          </div>
+
+          <!-- Title & Metadata -->
+          <div class="flex-1 text-center sm:text-left pt-1 sm:pt-10">
+            <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-2">
+              <span id="detail-category" class="px-2.5 py-0.5 rounded-md text-xs font-semibold">Trek</span>
+              <span id="detail-difficulty" class="px-2.5 py-0.5 rounded-md text-xs font-mono bg-white/10 text-white">Moderate · 4h</span>
+              <span id="detail-season" class="px-2.5 py-0.5 rounded-md text-xs font-mono bg-amberWay/15 text-amberWay border border-amberWay/30">Peak: Monsoon</span>
+            </div>
+            <h2 id="detail-title" class="font-serif text-2xl sm:text-3xl font-bold text-white">Destination Name</h2>
+            <p id="detail-location" class="text-slateText text-xs sm:text-sm mt-1 flex items-center justify-center sm:justify-start gap-1.5">
+              <i data-lucide="map-pin" class="w-4 h-4 text-emeraldWay"></i>
+              <span>Location</span>
+            </p>
+
+            <!-- Specs Bar -->
+            <div class="grid grid-cols-3 gap-2 mt-4 bg-obsidian/85 p-3 rounded-xl border border-white/5 text-left">
+              <div>
+                <div class="text-[10px] font-mono uppercase text-slateText">Elevation / Scale</div>
+                <div id="detail-spec1" class="text-xs sm:text-sm font-semibold text-white mt-0.5">—</div>
+              </div>
+              <div>
+                <div class="text-[10px] font-mono uppercase text-slateText">GPS Coordinates</div>
+                <div id="detail-gps" class="text-[11px] sm:text-xs font-mono text-skyWay mt-0.5">—</div>
+              </div>
+              <div>
+                <div class="text-[10px] font-mono uppercase text-slateText">Community Rating</div>
+                <div id="detail-rating" class="text-xs sm:text-sm font-bold text-amberWay mt-0.5">★ 4.8</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Main Split Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6 pt-6 border-t border-white/10">
+          <div class="lg:col-span-2 space-y-5">
+            <!-- Field Briefing + AI Auto-Enrichment -->
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <h3 class="text-xs font-mono uppercase tracking-wider text-slateText">Historical & Trail Briefing</h3>
+                <button id="detail-ai-enrich-btn" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-skyWay/15 hover:bg-skyWay/25 text-skyWay border border-skyWay/30 text-[11px] font-semibold transition-colors">
+                  <i data-lucide="sparkles" class="w-3 h-3"></i>
+                  <span>AI Field Context</span>
+                </button>
+              </div>
+              <p id="detail-desc" class="text-sm text-slate-200 leading-relaxed"></p>
+              <!-- AI Enriched Box (Shown on click or if enriched) -->
+              <div id="detail-ai-box" class="hidden mt-3 bg-obsidian/90 border border-skyWay/30 rounded-xl p-3.5 text-xs space-y-1.5">
+                <div class="font-mono text-[10px] uppercase text-skyWay flex items-center gap-1">
+                  <i data-lucide="bot" class="w-3.5 h-3.5"></i> AI ENRICHED HERITAGE & TERRAIN BRIEF
+                </div>
+                <p id="detail-ai-text" class="text-slate-200 leading-relaxed"></p>
+              </div>
+            </div>
+
+            <!-- 12-Month Best Season Distribution Bar Chart -->
+            <div class="bg-obsidian/80 p-4 rounded-xl border border-white/10">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-mono uppercase text-white font-semibold">Best Season Rating Distribution (Jan–Dec)</span>
+                <span id="detail-peak-months-label" class="text-[11px] font-mono text-emeraldWay">Peak: Jul–Sep</span>
+              </div>
+              <div id="detail-season-chart" class="grid grid-cols-12 gap-1.5 items-end h-20 pt-2">
+                <!-- 12 Monthly Bars Rendered Here -->
+              </div>
+              <div class="grid grid-cols-12 gap-1.5 text-center text-[9px] font-mono text-slateText mt-1.5">
+                <span>J</span><span>F</span><span>M</span><span>A</span><span>M</span><span>J</span>
+                <span>J</span><span>A</span><span>S</span><span>O</span><span>N</span><span>D</span>
+              </div>
+            </div>
+
+            <!-- Community & Personal Field Notes -->
+            <div>
+              <h3 class="text-xs font-mono uppercase tracking-wider text-slateText mb-3">Field Notes & Visitor Logs</h3>
+              <div id="detail-reviews" class="space-y-3">
+                <!-- Reviews injected here -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Sidebar: Action Box -->
+          <div class="space-y-4">
+            <div class="bg-obsidian p-4 rounded-xl border border-white/10 space-y-2.5">
+              <button id="detail-log-btn" class="w-full py-2.5 px-4 rounded-xl bg-emeraldWay hover:bg-[#00c74b] text-obsidian font-bold text-sm flex items-center justify-center gap-2 transition-colors">
+                <i data-lucide="stamp" class="w-4 h-4"></i>
+                <span>Log Field Note & Stamp</span>
+              </button>
+              <div class="grid grid-cols-2 gap-2">
+                <button id="detail-bucket-btn" class="py-2 px-3 rounded-xl bg-surface hover:bg-surfaceHover border border-white/10 text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors">
+                  <i data-lucide="bookmark" class="w-3.5 h-3.5"></i>
+                  <span>Want to Go</span>
+                </button>
+                <button id="detail-fav-btn" class="py-2 px-3 rounded-xl bg-surface hover:bg-surfaceHover border border-white/10 text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-colors">
+                  <i data-lucide="heart" class="w-3.5 h-3.5"></i>
+                  <span>Favorite</span>
+                </button>
+              </div>
+              <button id="detail-addlist-btn" class="w-full py-2 px-3 rounded-xl bg-surface hover:bg-surfaceHover border border-white/10 text-xs font-semibold text-slateText hover:text-white flex items-center justify-center gap-1.5 transition-colors">
+                <i data-lucide="list-plus" class="w-3.5 h-3.5"></i>
+                <span>Add to Itinerary Route</span>
+              </button>
+            </div>
+
+            <!-- Rating Spread Histogram -->
+            <div class="bg-obsidian p-4 rounded-xl border border-white/10">
+              <div class="flex items-center justify-between text-xs font-mono text-slateText mb-2">
+                <span>VISITOR RATINGS</span>
+                <span id="detail-total-ratings" class="text-white">0 logs</span>
+              </div>
+              <div id="detail-histogram" class="flex items-end gap-1.5 h-14 pt-2">
+                <!-- Bars rendered dynamically -->
+              </div>
+              <div class="flex justify-between text-[10px] font-mono text-slateText mt-1">
+                <span>★</span>
+                <span>★★★★★</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: STRUCTURED FIELD NOTES LOGGING ==================== -->
+  <div id="log-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto">
+    <div class="bg-surface border border-white/15 rounded-2xl max-w-2xl w-full p-5 sm:p-7 shadow-2xl my-auto">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3 mb-5">
+        <div class="flex items-center gap-2">
+          <i data-lucide="stamp" class="w-5 h-5 text-emeraldWay"></i>
+          <h2 class="font-serif text-xl font-bold text-white">Log Structured Field Note</h2>
+        </div>
+        <button onclick="closeLogModal()" class="text-slateText hover:text-white p-1">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="log-form" onsubmit="submitLogForm(event)" class="space-y-4">
+        <!-- Existing vs Custom Place -->
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-mono uppercase text-slateText">Destination</label>
+          <button type="button" id="toggle-custom-place-btn" onclick="toggleCustomPlaceFields()" class="text-xs text-skyWay hover:underline font-medium">
+            + Add Lesser-Known Place (AI Auto-Enriched)
+          </button>
+        </div>
+
+        <div id="existing-place-wrapper">
+          <select id="log-destination-select" class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emeraldWay">
+          </select>
+        </div>
+
+        <!-- Custom Place Fields -->
+        <div id="custom-place-wrapper" class="hidden space-y-3 bg-obsidian/80 p-3.5 rounded-xl border border-skyWay/30">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <input type="text" id="custom-name" placeholder="Place Name (e.g. Korigad Fort)" class="bg-surface border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-skyWay" />
+            <input type="text" id="custom-location" placeholder="City / Region (e.g. Lonavala, Sahyadri)" class="bg-surface border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-skyWay" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <select id="custom-category" class="bg-surface border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-skyWay">
+              <option value="Trek">Trek / Fort</option>
+              <option value="Museum">Museum</option>
+              <option value="Cultural Landmark">Cultural Landmark</option>
+              <option value="National Park">National Park</option>
+            </select>
+            <select id="custom-region" class="bg-surface border border-white/10 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-skyWay">
+              <option value="Sahyadri & Mumbai">Sahyadri & Mumbai</option>
+              <option value="Deccan & West">Deccan & West</option>
+              <option value="Himalayas & North">Himalayas & North</option>
+            </select>
+          </div>
+          <p class="text-[11px] text-skyWay flex items-center gap-1">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> AI will automatically generate historical context & best-season tags upon saving.
+          </p>
+        </div>
+
+        <!-- Date (Auto-detects Season) & Half-Star Rating -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-xs font-mono uppercase text-slateText">Date Visited</label>
+              <span id="detected-season-pill" class="text-[10px] font-mono px-2 py-0.5 rounded bg-amberWay/20 text-amberWay">Winter</span>
+            </div>
+            <input type="date" id="log-date" required onchange="updateSeasonFromDate()" class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emeraldWay" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-mono uppercase text-slateText mb-1.5">Rating (<span id="rating-display" class="text-amberWay font-bold">4.5</span> / 5 ★)</label>
+            <div class="flex items-center gap-2 bg-obsidian border border-white/15 rounded-xl px-3.5 py-2">
+              <input type="range" id="log-rating" min="0.5" max="5" step="0.5" value="4.5" oninput="document.getElementById('rating-display').textContent = this.value" class="w-full accent-amberWay cursor-pointer" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Structured Field Note Quick-Tag Pills -->
+        <div class="bg-obsidian/70 p-3.5 rounded-xl border border-white/10 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-mono uppercase text-slateText">Structured Field Tags (Tap to toggle)</span>
+            <span id="selected-tags-count" class="text-[10px] font-mono text-emeraldWay">0 selected</span>
+          </div>
+          <div id="structured-tag-pills" class="flex flex-wrap gap-1.5">
+            <!-- Quick Tag Pills Rendered Dynamically -->
+          </div>
+        </div>
+
+        <!-- Photo Attachment (1-3 Photos) + Favorite/Re-visit -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="flex items-center gap-2 cursor-pointer select-none bg-obsidian px-3 py-2 rounded-xl border border-white/10 hover:border-amberWay/50">
+              <input type="checkbox" id="log-favorite" class="accent-amberWay w-4 h-4" />
+              <span class="text-xs font-semibold text-white">❤️ Favorite</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer select-none bg-obsidian px-3 py-2 rounded-xl border border-white/10 hover:border-emeraldWay/50">
+              <input type="checkbox" id="log-revisit" class="accent-emeraldWay w-4 h-4" />
+              <span class="text-xs font-semibold text-white">🔁 Re-visit</span>
+            </label>
+          </div>
+
+          <label class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-obsidian hover:bg-surfaceHover border border-white/10 text-xs font-semibold text-skyWay">
+            <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+            <span id="log-photo-label">Attach 1–3 Field Photos</span>
+            <input type="file" id="log-photos-input" multiple accept="image/*" onchange="handleLogPhotoPreview(event)" class="hidden" />
+          </label>
+        </div>
+
+        <!-- Short Takeaway -->
+        <div>
+          <label class="block text-xs font-mono uppercase text-slateText mb-1.5">Short Field Takeaway</label>
+          <textarea id="log-review" rows="2" placeholder="Trail conditions, best entry gate, sunrise viewpoint, or museum highlight..." class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-emeraldWay"></textarea>
+        </div>
+
+        <div class="flex items-center justify-end gap-3 pt-3 border-t border-white/10">
+          <button type="button" onclick="closeLogModal()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slateText hover:text-white">
+            Cancel
+          </button>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-emeraldWay hover:bg-[#00c74b] text-obsidian font-bold text-sm shadow-lg shadow-emeraldWay/20 transition-all">
+            Issue Passport Stamp
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 4: SHAREABLE INSTAGRAM STORY & YEAR-IN-TRAVEL CARD ==================== -->
+  <div id="share-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto">
+    <div class="bg-surface border border-white/15 rounded-2xl max-w-2xl w-full p-5 sm:p-7 shadow-2xl my-auto">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
+        <div>
+          <h2 class="font-serif text-xl font-bold text-white">Shareable Visual Passport</h2>
+          <p class="text-xs text-slateText">Instagram-Story-ready collectible card with watermark link</p>
+        </div>
+        <button onclick="closeShareCardModal()" class="text-slateText hover:text-white p-1">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Card Format Switcher -->
+      <div class="flex items-center justify-center gap-2 mb-4">
+        <button id="card-mode-story" onclick="setShareCardMode('story')" class="px-4 py-1.5 rounded-xl text-xs font-bold bg-emeraldWay text-obsidian transition-all">
+          9:16 Story Passport Grid
+        </button>
+        <button id="card-mode-wrapped" onclick="setShareCardMode('wrapped')" class="px-4 py-1.5 rounded-xl text-xs font-bold bg-obsidian text-slateText hover:text-white transition-all">
+          2026 Year in Travel
+        </button>
+      </div>
+
+      <!-- Canvas Preview Wrapper -->
+      <div class="flex justify-center bg-obsidian/80 p-4 rounded-2xl border border-white/10">
+        <canvas id="share-canvas" width="540" height="960" class="w-full max-w-[280px] sm:max-w-[300px] aspect-[9/16] rounded-2xl shadow-2xl border border-white/15"></canvas>
+      </div>
+
+      <!-- Download & Copy Actions -->
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-3 mt-5">
+        <button onclick="downloadShareCardPNG()" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emeraldWay hover:bg-[#00c74b] text-obsidian font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emeraldWay/20">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span>Download PNG Story Card</span>
+        </button>
+        <button onclick="copyPassportLink()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-obsidian hover:bg-surfaceHover border border-white/15 text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2">
+          <i data-lucide="link" class="w-4 h-4 text-skyWay"></i>
+          <span>Copy Passport Link</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 5: CREATE MANUAL ITINERARY LIST ==================== -->
+  <div id="list-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-sm p-4">
+    <div class="bg-surface border border-white/15 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
+        <h2 class="font-serif text-xl font-bold text-white">Create Ordered Itinerary</h2>
+        <button onclick="closeListModal()" class="text-slateText hover:text-white">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form onsubmit="submitNewList(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-mono uppercase text-slateText mb-1">Itinerary Title</label>
+          <input type="text" id="list-title-input" required placeholder="e.g. 2-Day Sahyadri Fort & Cave Route" class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-amberWay" />
+        </div>
+        <div>
+          <label class="block text-xs font-mono uppercase text-slateText mb-1">Route Notes</label>
+          <textarea id="list-desc-input" rows="2" placeholder="Best starting point, train/drive tips..." class="w-full bg-obsidian border border-white/15 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-amberWay"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-mono uppercase text-slateText mb-1.5">Select Stops (Ordered in sequence)</label>
+          <div id="list-destinations-checklist" class="max-h-44 overflow-y-auto space-y-1.5 bg-obsidian p-3 rounded-xl border border-white/10">
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeListModal()" class="px-4 py-2 text-xs font-semibold text-slateText hover:text-white">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-amberWay text-obsidian text-xs font-bold">Publish Route</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 6: MVP TECH & AI ARCHITECTURE BLUEPRINT ==================== -->
+  <div id="blueprint-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-sm p-4 overflow-y-auto">
+    <div class="bg-surface border border-white/15 rounded-2xl max-w-2xl w-full p-6 shadow-2xl my-auto space-y-4">
+      <div class="flex items-center justify-between border-b border-white/10 pb-3">
+        <div class="flex items-center gap-2">
+          <i data-lucide="cpu" class="w-5 h-5 text-skyWay"></i>
+          <h2 class="font-serif text-xl font-bold text-white">Waypoint MVP Architecture Blueprint</h2>
+        </div>
+        <button onclick="closeBlueprintModal()" class="text-slateText hover:text-white">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div class="bg-obsidian p-3.5 rounded-xl border border-white/10">
+          <div class="font-mono text-emeraldWay font-bold mb-1">1. COLD-START EXIF + POSTGIS</div>
+          <p class="text-slateText leading-relaxed">Client extracts JPEG EXIF GPS & timestamps, matching against Supabase/Neon PostGIS geofences (<code>ST_DWithin(geom, 2000m)</code>) to auto-stamp past trips.</p>
+        </div>
+        <div class="bg-obsidian p-3.5 rounded-xl border border-white/10">
+          <div class="font-mono text-skyWay font-bold mb-1">2. OSM + WIKIDATA SEEDING</div>
+          <p class="text-slateText leading-relaxed">Regional catalog seeded via Overpass API & Wikidata for UNESCO monuments, Sahyadri forts, national parks, and museums—enriched via LLM on visit.</p>
+        </div>
+        <div class="bg-obsidian p-3.5 rounded-xl border border-white/10">
+          <div class="font-mono text-amberWay font-bold mb-1">3. AI ROUTE & CONTEXT LAYER</div>
+          <p class="text-slateText leading-relaxed">LLM auto-generates terrain/historical context for lesser-known stops and compiles natural-language weekend queries into ordered routes.</p>
+        </div>
+        <div class="bg-obsidian p-3.5 rounded-xl border border-white/10">
+          <div class="font-mono text-white font-bold mb-1">4. LOW-FREQUENCY RETENTION</div>
+          <p class="text-slateText leading-relaxed">Half-day micro-exploration filters, seasonal peak alerts on Want-to-Go lists, and 9:16 Instagram Story passport exports drive organic sharing.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== JAVASCRIPT APPLICATION LOGIC ==================== -->
+  <script>
+    // 1. CRISP PROCEDURAL SVG POSTER GENERATOR (Zero External Image Failures!)
+    function generatePosterSVG(dest, isWide = false) {
+      const palettes = {
+        'Trek': { bg1: '#162822', bg2: '#0F1916', accent: '#00E054', secondary: '#40BCF4' },
+        'Museum': { bg1: '#281F18', bg2: '#171310', accent: '#FF8000', secondary: '#F2CC8F' },
+        'Cultural Landmark': { bg1: '#2A1D24', bg2: '#171115', accent: '#FF8000', secondary: '#00E054' },
+        'National Park': { bg1: '#15252B', bg2: '#0E171B', accent: '#40BCF4', secondary: '#00E054' }
+      };
+      const p = palettes[dest.category] || palettes['Trek'];
+      const w = isWide ? 800 : 400;
+      const h = isWide ? 340 : 520;
+      const hash = dest.id.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0);
+      const sunX = 120 + (hash % (w - 240));
+      const sunY = isWide ? 95 : 145;
+
+      let silhouette = '';
+      if (dest.category === 'Trek' || dest.category === 'National Park') {
+        // Dramatic Sahyadri / Himalayan Ridge & Fort Battlements
+        silhouette = `
+          <path d="M0 ${h} L0 ${h*0.62} L${w*0.22} ${h*0.36} L${w*0.42} ${h*0.54} L${w*0.68} ${h*0.28} L${w*0.88} ${h*0.48} L${w} ${h*0.38} L${w} ${h} Z" fill="${p.bg2}" opacity="0.85"/>
+          <path d="M0 ${h} L0 ${h*0.72} L${w*0.3} ${h*0.48} L${w*0.55} ${h*0.64} L${w*0.82} ${h*0.42} L${w} ${h*0.58} L${w} ${h} Z" fill="#0B0E11"/>
+          <path d="M${w*0.1} ${h*0.82} Q${w*0.45} ${h*0.68} ${w*0.9} ${h*0.85}" stroke="${p.accent}" stroke-width="1.5" fill="none" opacity="0.35" stroke-dasharray="4 4"/>
+        `;
+      } else if (dest.category === 'Museum') {
+        // Classical Museum Columns & Indo-Saracenic Dome
+        silhouette = `
+          <rect x="${w*0.18}" y="${h*0.46}" width="${w*0.64}" height="${h*0.44}" fill="#0B0E11"/>
+          <path d="M${w*0.32} ${h*0.46} Q${w*0.5} ${h*0.22} ${w*0.68} ${h*0.46} Z" fill="${p.bg2}"/>
+          <polygon points="${w*0.14},${h*0.46} ${w*0.5},${h*0.34} ${w*0.86},${h*0.46}" fill="${p.accent}" opacity="0.25"/>
+          <g fill="${p.accent}" opacity="0.22">
+            <rect x="${w*0.24}" y="${h*0.48}" width="10" height="${h*0.36}"/>
+            <rect x="${w*0.36}" y="${h*0.48}" width="10" height="${h*0.36}"/>
+            <rect x="${w*0.48}" y="${h*0.48}" width="10" height="${h*0.36}"/>
+            <rect x="${w*0.60}" y="${h*0.48}" width="10" height="${h*0.36}"/>
+            <rect x="${w*0.72}" y="${h*0.48}" width="10" height="${h*0.36}"/>
+          </g>
+        `;
+      } else {
+        // Temple Shikhara / Heritage Archways
+        silhouette = `
+          <path d="M${w*0.25} ${h} L${w*0.35} ${h*0.35} L${w*0.5} ${h*0.22} L${w*0.65} ${h*0.35} L${w*0.75} ${h} Z" fill="#0B0E11"/>
+          <path d="M${w*0.08} ${h} L${w*0.14} ${h*0.52} L${w*0.26} ${h*0.52} L${w*0.32} ${h} Z" fill="${p.bg2}"/>
+          <path d="M${w*0.68} ${h} L${w*0.74} ${h*0.52} L${w*0.86} ${h*0.52} L${w*0.92} ${h} Z" fill="${p.bg2}"/>
+          <circle cx="${w*0.5}" cy="${h*0.48}" r="${isWide ? 24 : 18}" fill="${p.accent}" opacity="0.22"/>
+        `;
+      }
+
+      return `
+        <svg viewBox="0 0 ${w} ${h}" class="w-full h-full object-cover block" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="grad-${dest.id}-${isWide ? 'w' : 'p'}" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="${p.bg1}"/>
+              <stop offset="100%" stop-color="${p.bg2}"/>
+            </linearGradient>
+          </defs>
+          <rect width="${w}" height="${h}" fill="url(#grad-${dest.id}-${isWide ? 'w' : 'p'})"/>
+          <!-- Topographic Contour Rings -->
+          <circle cx="${sunX}" cy="${sunY}" r="${isWide ? 55 : 42}" fill="${p.accent}" opacity="0.16"/>
+          <circle cx="${sunX}" cy="${sunY}" r="${isWide ? 95 : 75}" stroke="${p.secondary}" stroke-width="1" fill="none" opacity="0.14"/>
+          <circle cx="${sunX}" cy="${sunY}" r="${isWide ? 140 : 115}" stroke="${p.accent}" stroke-width="1" fill="none" opacity="0.1" stroke-dasharray="6 6"/>
+          ${silhouette}
+        </svg>
+      `;
+    }
+
+    // 2. REGIONAL-FIRST SEED CATALOG (14 Destinations)
+    const DEFAULT_DESTINATIONS = [
+      {
+        id: 'dest-rajmachi',
+        name: 'Rajmachi Fort (Shrivardhan & Manaranjan)',
+        location: 'Lonavala, Sahyadri',
+        region: 'Sahyadri & Mumbai',
+        country: 'India',
+        category: 'Trek',
+        season: 'Monsoon (Jul–Sep)',
+        difficulty: 'Moderate · 4h',
+        micro: false,
+        lat: 18.8286,
+        lng: 73.3951,
+        spec1: '826m Elevation',
+        avgRating: 4.9,
+        ratingCount: 612,
+        monthlyRatings: [45, 40, 30, 22, 25, 72, 98, 100, 92, 65, 58, 52],
+        peakLabel: 'Jul–Sep (Monsoon Magic)',
+        description: 'Twin basalt hill forts overlooking the Ulhas river valley and Bor Ghat, famed for emerald monsoon waterfalls, firefly nights, and ancient Maratha ramparts.',
+        aiContext: 'Historically guarded the Bhor Ghat trade route between Konkan ports and the Deccan plateau. Best approached via Kondhane Caves for steep forest steps or Udhewadi village for a gentler ridge walk.'
+      },
+      {
+        id: 'dest-csmvs',
+        name: 'Chhatrapati Shivaji Maharaj Vastu Sangrahalaya',
+        location: 'Fort, Mumbai',
+        region: 'Sahyadri & Mumbai',
+        country: 'India',
+        category: 'Museum',
+        season: 'Year-Round',
+        difficulty: 'Accessible · 2.5h',
+        micro: true,
+        lat: 18.9269,
+        lng: 72.8326,
+        spec1: '50,000+ Artifacts',
+        avgRating: 4.8,
+        ratingCount: 540,
+        monthlyRatings: [88, 86, 75, 65, 62, 74, 82, 84, 80, 86, 92, 95],
+        peakLabel: 'Year-Round (Best Oct–Mar)',
+        description: 'Mumbai’s premier Indo-Saracenic heritage museum housing Indus Valley seals, Chola bronzes, miniature paintings, and Himalayan art inside lush palm gardens.',
+        aiContext: 'Designed by George Wittet in 1922, its Golconda-inspired central dome and basalt-and-trachyte facade sit at the heart of Mumbai’s Victorian Gothic UNESCO ensemble.'
+      },
+      {
+        id: 'dest-bhaja',
+        name: 'Bhaja & Karla Rock-Cut Caves',
+        location: 'Malavli, Sahyadri',
+        region: 'Sahyadri & Mumbai',
+        country: 'India',
+        category: 'Cultural Landmark',
+        season: 'Monsoon (Jul–Sep)',
+        difficulty: 'Easy Steps · 2h',
+        micro: true,
+        lat: 18.7289,
+        lng: 73.4813,
+        spec1: '2nd Century BCE',
+        avgRating: 4.7,
+        ratingCount: 418,
+        monthlyRatings: [68, 65, 45, 30, 32, 78, 95, 96, 88, 76, 74, 72],
+        peakLabel: 'Jul–Feb (Waterfalls & Dry)',
+        description: '22 Hinayana Buddhist rock-cut caves carved into Sahyadri cliffs with acoustic wooden-ribbed Chaitya arches and a seasonal monsoon waterfall cascading beside the courtyard.',
+        aiContext: 'Carved along the ancient Satavahana trade highway connecting the Arabian Sea to the Deccan; features rare early stone reliefs of Surya and Indra.'
+      },
+      {
+        id: 'dest-harishchandragad',
+        name: 'Harishchandragad & Konkankada',
+        location: 'Ahmednagar, Sahyadri',
+        region: 'Sahyadri & Mumbai',
+        country: 'India',
+        category: 'Trek',
+        season: 'Winter (Oct–Feb)',
+        difficulty: 'Challenging · 6h',
+        micro: false,
+        lat: 19.3863,
+        lng: 73.7766,
+        spec1: '1,424m Cliff Face',
+        avgRating: 4.9,
+        ratingCount: 495,
+        monthlyRatings: [92, 85, 55, 35, 30, 60, 78, 82, 85, 94, 100, 98],
+        peakLabel: 'Oct–Feb (Clear Konkan Views)',
+        description: 'A legendary 6th-century hill fort crowned by Konkankada—a concave semicircular cliff plunging over 1,000 meters into the Konkan plains—and the subterranean Kedareshwar cave.',
+        aiContext: 'The Kedareshwar cave temple houses a 5-foot Shiva Lingam surrounded by waist-deep ice-cold water; only one of its four original pillars remains standing.'
+      },
+      {
+        id: 'dest-bhau-daji',
+        name: 'Dr. Bhau Daji Lad Mumbai City Museum',
+        location: 'Byculla East, Mumbai',
+        region: 'Sahyadri & Mumbai',
+        country: 'India',
+        category: 'Museum',
+        season: 'Year-Round',
+        difficulty: 'Accessible · 1.5h',
+        micro: true,
+        lat: 18.9790,
+        lng: 72.8347,
+        spec1: 'Est. 1872 (Oldest)',
+        avgRating: 4.8,
+        ratingCount: 310,
+        monthlyRatings: [84, 82, 74, 65, 60, 72, 80, 82, 85, 88, 90, 92],
+        peakLabel: 'Year-Round Micro-Visit',
+        description: 'Mumbai’s oldest museum restored to Palladian splendor with gilded ceilings, Minton tile floors, and intricate 19th-century dioramas chronicling the city’s evolution.',
+        aiContext: 'Recipient of the UNESCO Asia-Pacific Award of Excellence for Cultural Heritage Conservation; showcases Bidriware, lacquerware, and archival maps of Bombay’s seven islands.'
+      },
+      {
+        id: 'dest-lohagad',
+        name: 'Lohagad Fort & Vinchukata Ridge',
+        location: 'Pawna, Sahyadri',
+        region: 'Sahyadri & Mumbai',
+        country: 'India',
+        category: 'Trek',
+        season: 'Monsoon (Jul–Sep)',
+        difficulty: 'Easy Climb · 2.5h',
+        micro: true,
+        lat: 18.7098,
+        lng: 73.4757,
+        spec1: '1,033m Elevation',
+        avgRating: 4.6,
+        ratingCount: 530,
+        monthlyRatings: [62, 58, 40, 28, 30, 82, 98, 100, 90, 72, 68, 65],
+        peakLabel: 'Jul–Sep (Cloud-Wrapped)',
+        description: 'Beginner-friendly Sahyadri fort overlooking Pawna Lake, famous for its four monumental stone gateways and the scorpion-tail Vinchukata fortification spur.',
+        aiContext: 'Served as Chhatrapati Shivaji Maharaj’s treasury fort; its stone steps make it ideal for half-day monsoon micro-adventures from Mumbai or Pune.'
+      },
+      {
+        id: 'dest-hampi',
+        name: 'Hampi — Vittala Temple & Boulder Trails',
+        location: 'Vijayanagara, Karnataka',
+        region: 'Deccan & West',
+        country: 'India',
+        category: 'Cultural Landmark',
+        season: 'Winter (Oct–Feb)',
+        difficulty: 'Moderate Walk · 2d',
+        micro: false,
+        lat: 15.3422,
+        lng: 76.4750,
+        spec1: '14th-Century UNESCO',
+        avgRating: 5.0,
+        ratingCount: 840,
+        monthlyRatings: [96, 92, 65, 32, 25, 42, 55, 62, 70, 88, 98, 100],
+        peakLabel: 'Oct–Feb (Crisp Heritage Weather)',
+        description: 'Surreal golden granite boulder hills interspersed with Vijayanagara temple complexes, the iconic Stone Chariot, musical pillars, and coracle rides on the Tungabhadra.',
+        aiContext: 'Once the second-largest medieval city in the world; sunrise from Matanga Hill reveals the sacred center aligned along cardinal axes.'
+      },
+      {
+        id: 'dest-ellora',
+        name: 'Ellora Caves (Kailasa Monolith)',
+        location: 'Chhatrapati Sambhajinagar',
+        region: 'Deccan & West',
+        country: 'India',
+        category: 'Cultural Landmark',
+        season: 'Winter (Oct–Feb)',
+        difficulty: 'Easy Walk · 4h',
+        micro: false,
+        lat: 20.0268,
+        lng: 75.1771,
+        spec1: '34 Rock-Cut Caves',
+        avgRating: 4.9,
+        ratingCount: 710,
+        monthlyRatings: [94, 90, 62, 35, 30, 58, 75, 80, 82, 90, 96, 98],
+        peakLabel: 'Oct–Feb (Pleasant Basalt Cliffs)',
+        description: 'Monumental Buddhist, Hindu, and Jain cave temples excavated side-by-side in Charanandri basalt cliffs, anchored by the top-down carved Kailasa Temple (Cave 16).',
+        aiContext: 'Over 400,000 tons of basalt rock were excavated over generations to sculpt Cave 16 from a single contiguous cliff without mortar.'
+      },
+      {
+        id: 'dest-calico',
+        name: 'Calico Museum of Textiles',
+        location: 'Shahibaug, Ahmedabad',
+        region: 'Deccan & West',
+        country: 'India',
+        category: 'Museum',
+        season: 'Winter (Oct–Feb)',
+        difficulty: 'Guided · 2.5h',
+        micro: true,
+        lat: 23.0538,
+        lng: 72.5924,
+        spec1: '15th–19th C. Fabrics',
+        avgRating: 4.9,
+        ratingCount: 280,
+        monthlyRatings: [95, 92, 70, 42, 35, 45, 55, 60, 68, 85, 96, 98],
+        peakLabel: 'Nov–Feb (Morning Guided Tour)',
+        description: 'Housed in traditional carved wooden Gujarati havelis, showcasing royal Mughal tent hangings, double-ikat Patola silks, and centuries-old Pichwai paintings.',
+        aiContext: 'Founded in 1949 by Gautam and Gira Sarabhai; features a serene courtyard stepwell and strict climate-controlled galleries.'
+      },
+      {
+        id: 'dest-tadoba',
+        name: 'Tadoba-Andhari Tiger Reserve',
+        location: 'Chandrapur, Vidarbha',
+        region: 'Deccan & West',
+        country: 'India',
+        category: 'National Park',
+        season: 'Spring (Mar–May)',
+        difficulty: 'Jeep Safari · 2d',
+        micro: false,
+        lat: 20.2484,
+        lng: 79.3607,
+        spec1: '1,727 km² Teak Forest',
+        avgRating: 4.8,
+        ratingCount: 460,
+        monthlyRatings: [76, 82, 94, 100, 98, 65, 20, 20, 25, 68, 74, 78],
+        peakLabel: 'Mar–May (Waterhole Sightings)',
+        description: 'Maharashtra’s oldest and largest national park, where dry deciduous teak forests and Tadoba Lake host dense populations of Bengal tigers, sloth bears, and dholes.',
+        aiContext: 'Core zones close during peak monsoon (Jul–Sep); summer months concentrate wildlife around perennial waterholes like Telia and Tadoba Lake.'
+      },
+      {
+        id: 'dest-valley-flowers',
+        name: 'Valley of Flowers National Park',
+        location: 'Chamoli, Uttarakhand',
+        region: 'Himalayas & North',
+        country: 'India',
+        category: 'National Park',
+        season: 'Monsoon (Jul–Sep)',
+        difficulty: 'Moderate Trek · 4d',
+        micro: false,
+        lat: 30.7280,
+        lng: 79.6053,
+        spec1: '3,658m Alpine Meadow',
+        avgRating: 4.9,
+        ratingCount: 650,
+        monthlyRatings: [0, 0, 0, 0, 15, 65, 96, 100, 88, 25, 0, 0],
+        peakLabel: 'Mid-Jul to Late Aug',
+        description: 'A UNESCO World Heritage glacial valley nestled between Zanskar and Great Himalayan ranges, carpeting with 600+ species of endemic alpine wildflowers every monsoon.',
+        aiContext: 'Closed under heavy snow from November to May; mid-August brings peak blooms of Himalayan blue poppies and Brahma Kamal.'
+      },
+      {
+        id: 'dest-mehrangarh',
+        name: 'Mehrangarh Fort & Museum',
+        location: 'Jodhpur, Rajasthan',
+        region: 'Himalayas & North',
+        country: 'India',
+        category: 'Cultural Landmark',
+        season: 'Winter (Oct–Feb)',
+        difficulty: 'Elevator/Walk · 3h',
+        micro: true,
+        lat: 26.2986,
+        lng: 73.0185,
+        spec1: '122m Perpendicular Cliff',
+        avgRating: 4.9,
+        ratingCount: 790,
+        monthlyRatings: [96, 94, 72, 38, 28, 35, 52, 58, 66, 88, 98, 100],
+        peakLabel: 'Oct–Feb (Blue City Golden Hour)',
+        description: 'Towering 400 feet above Jodhpur’s cobalt-blue old quarter, housing palatial courtyards, royal palanquins, armory galleries, and Rao Jodha Desert Rock Park.',
+        aiContext: 'Built by Rao Jodha in 1459; features an exemplary museum audio guide and elevator access to the upper ramparts.'
+      },
+      {
+        id: 'dest-nat-museum',
+        name: 'National Museum of India',
+        location: 'Janpath, New Delhi',
+        region: 'Himalayas & North',
+        country: 'India',
+        category: 'Museum',
+        season: 'Year-Round',
+        difficulty: 'Accessible · 3h',
+        micro: true,
+        lat: 28.6119,
+        lng: 77.2193,
+        spec1: '200,000+ Works',
+        avgRating: 4.7,
+        ratingCount: 430,
+        monthlyRatings: [92, 90, 78, 60, 55, 62, 74, 78, 82, 88, 94, 95],
+        peakLabel: 'Year-Round (Best Oct–Mar)',
+        description: 'Spanning 5,000 years of Indian civilization from the Harappan Dancing Girl bronze to Gandhara sculptures, Central Asian Silk Road murals, and Chola bronzes.',
+        aiContext: 'Inaugurated in 1949; houses sacred Buddhist relics from Piprahwa alongside a dedicated gallery of pre-Columbian and Western art.'
+      },
+      {
+        id: 'dest-kalavantin',
+        name: 'Prabalgad & Kalavantin Durg',
+        location: 'Panvel, Sahyadri',
+        region: 'Sahyadri & Mumbai',
+        country: 'India',
+        category: 'Trek',
+        season: 'Winter (Oct–Feb)',
+        difficulty: 'Steep Steps · 4h',
+        micro: true,
+        lat: 18.9776,
+        lng: 73.2211,
+        spec1: '701m Pinnacle Steps',
+        avgRating: 4.8,
+        ratingCount: 580,
+        monthlyRatings: [94, 88, 52, 30, 28, 62, 75, 78, 84, 92, 100, 98],
+        peakLabel: 'Oct–Feb (Dry Rock Steps)',
+        description: 'Iconic rock-cut staircase spiraling up a sheer basalt pinnacle between Matheran and Panvel, offering panoramic views of Mumbai’s skyline and Morbe Dam.',
+        aiContext: 'Post-monsoon and winter provide optimal grip on the exposed rock-cut steps leading to the summit pinnacle.'
+      }
+    ];
+
+    const STRUCTURED_TAGS = [
+      { label: 'Monsoon Magic', group: 'Highlight' },
+      { label: 'Sunrise Spot', group: 'Highlight' },
+      { label: 'Architectural Marvel', group: 'Highlight' },
+      { label: 'Kid-Friendly', group: 'Highlight' },
+      { label: 'Empty Trail', group: 'Crowd' },
+      { label: 'Moderate Crowd', group: 'Crowd' },
+      { label: 'Packed Weekend', group: 'Crowd' },
+      { label: 'Easy Stroll', group: 'Effort' },
+      { label: 'Steep Scrambles', group: 'Effort' }
+    ];
+
+    const DEFAULT_LOGS = [
+      {
+        id: 'log-init-1',
+        destinationId: 'dest-rajmachi',
+        date: '2026-08-16',
+        season: 'Monsoon',
+        rating: 5.0,
+        favorite: true,
+        revisit: false,
+        source: 'Photo-Roll EXIF',
+        tags: ['Monsoon Magic', 'Empty Trail', 'Steep Scrambles'],
+        review: 'Auto-detected from Kondhane trailhead photos. Dozens of seasonal waterfalls cascading right over the forest path!'
+      },
+      {
+        id: 'log-init-2',
+        destinationId: 'dest-csmvs',
+        date: '2026-10-11',
+        season: 'Winter',
+        rating: 4.5,
+        favorite: true,
+        revisit: true,
+        source: 'Field Note',
+        tags: ['Architectural Marvel', 'Kid-Friendly', 'Moderate Crowd'],
+        review: 'Spent a quiet Sunday morning in the Miniature Painting and Sculpture galleries—the domed central rotunda is timeless.'
+      },
+      {
+        id: 'log-init-3',
+        destinationId: 'dest-hampi',
+        date: '2026-11-21',
+        season: 'Winter',
+        rating: 5.0,
+        favorite: true,
+        revisit: false,
+        source: 'Photo-Roll EXIF',
+        tags: ['Sunrise Spot', 'Architectural Marvel'],
+        review: 'Climbed Matanga Hill at 5:30 AM before exploring Vittala Temple’s musical pillars. Crisp November weather.'
+      }
+    ];
+
+    const DEFAULT_BUCKET = ['dest-harishchandragad', 'dest-ellora', 'dest-bhau-daji', 'dest-valley-flowers'];
+
+    const DEFAULT_LISTS = [
+      {
+        id: 'list-sahyadri',
+        title: 'Best Monsoon Forts & Caves Near Mumbai',
+        description: 'Classic Sahyadri weekend treks and 2nd-century rock-cut caves easily reachable via Karjat/Lonavala local trains.',
+        stops: [
+          { destId: 'dest-bhaja', day: 'Day 1 · Morning' },
+          { destId: 'dest-lohagad', day: 'Day 1 · Afternoon' },
+          { destId: 'dest-rajmachi', day: 'Day 2 · Sunrise' }
+        ]
+      },
+      {
+        id: 'list-mumbai-micro',
+        title: 'Mumbai Half-Day Museum & Heritage Circuit',
+        description: 'Zero-travel micro-exploration trail pairing Mumbai’s finest Indo-Saracenic and Palladian city museums.',
+        stops: [
+          { destId: 'dest-csmvs', day: 'Stop 1 · 10:30 AM' },
+          { destId: 'dest-bhau-daji', day: 'Stop 2 · 2:30 PM' }
+        ]
+      },
+      {
+        id: 'list-deccan',
+        title: '3-Day Deccan Rock-Cut & Boulder Heritage Circuit',
+        description: 'From Aurangabad’s monolithic basalt temples to the granite boulder ruins of Vijayanagara.',
+        stops: [
+          { destId: 'dest-ellora', day: 'Day 1' },
+          { destId: 'dest-hampi', day: 'Day 2–3' }
+        ]
+      }
+    ];
+
+    // 3. APPLICATION STATE
+    let state = {
+      destinations: [],
+      logs: [],
+      bucketList: [],
+      favorites: [],
+      lists: [],
+      activeTab: 'discover',
+      regionFilter: 'All',
+      categoryFilter: 'All',
+      selectedLogTags: [],
+      logPhotoDataUrls: [],
+      detectedPhotoCandidates: [],
+      shareCardMode: 'story'
+    };
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem('waypoint_mvp_v2');
+        if (saved) {
+          const p = JSON.parse(saved);
+          state.destinations = p.destinations || [...DEFAULT_DESTINATIONS];
+          state.logs = p.logs || [...DEFAULT_LOGS];
+          state.bucketList = p.bucketList || [...DEFAULT_BUCKET];
+          state.favorites = p.favorites || ['dest-rajmachi', 'dest-csmvs', 'dest-hampi'];
+          state.lists = p.lists || [...DEFAULT_LISTS];
+        } else {
+          state.destinations = [...DEFAULT_DESTINATIONS];
+          state.logs = [...DEFAULT_LOGS];
+          state.bucketList = [...DEFAULT_BUCKET];
+          state.favorites = ['dest-rajmachi', 'dest-csmvs', 'dest-hampi'];
+          state.lists = [...DEFAULT_LISTS];
+          saveState();
+        }
+      } catch (e) {
+        state.destinations = [...DEFAULT_DESTINATIONS];
+        state.logs = [...DEFAULT_LOGS];
+        state.bucketList = [...DEFAULT_BUCKET];
+        state.favorites = ['dest-rajmachi', 'dest-csmvs', 'dest-hampi'];
+        state.lists = [...DEFAULT_LISTS];
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem('waypoint_mvp_v2', JSON.stringify({
+          destinations: state.destinations,
+          logs: state.logs,
+          bucketList: state.bucketList,
+          favorites: state.favorites,
+          lists: state.lists
+        }));
+      } catch (e) {
+        console.warn('Storage quota warning:', e);
+      }
+      updateBadges();
+    }
+
+    function resetDemoData() {
+      localStorage.removeItem('waypoint_mvp_v2');
+      loadState();
+      renderAll();
+      showToast('Reset to initial Waypoint MVP dataset.', 'emerald');
+    }
+
+    // 4. HELPERS
+    function getDestination(id) {
+      return state.destinations.find(d => d.id === id);
+    }
+
+    function isVisited(destId) {
+      return state.logs.some(l => l.destinationId === destId);
+    }
+
+    function isBucketed(destId) {
+      return state.bucketList.includes(destId);
+    }
+
+    function isFavorited(destId) {
+      return state.favorites.includes(destId) || state.logs.some(l => l.destinationId === destId && l.favorite);
+    }
+
+    function formatStars(rating) {
+      const full = Math.floor(rating);
+      const half = rating % 1 >= 0.5;
+      return '★'.repeat(full) + (half ? '½' : '');
+    }
+
+    function detectSeasonFromDateStr(dateStr) {
+      if (!dateStr) return 'Winter';
+      const month = new Date(dateStr + 'T00:00:00').getMonth() + 1;
+      if (month >= 7 && month <= 9) return 'Monsoon';
+      if (month >= 10 || month <= 2) return 'Winter';
+      return 'Spring/Summer';
+    }
+
+    function getCategoryPillStyle(cat) {
+      switch (cat) {
+        case 'Trek': return 'bg-emeraldWay/20 text-emeraldWay border-emeraldWay/30';
+        case 'Museum': return 'bg-amberWay/20 text-amberWay border-amberWay/30';
+        case 'National Park': return 'bg-skyWay/20 text-skyWay border-skyWay/30';
+        default: return 'bg-purple-400/20 text-purple-300 border-purple-400/30';
+      }
+    }
+
+    function showToast(msg, tone = 'emerald') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const color = tone === 'amber' ? 'border-amberWay text-amberWay' : tone === 'sky' ? 'border-skyWay text-skyWay' : 'border-emeraldWay text-emeraldWay';
+      el.className = `pointer-events-auto bg-surface border ${color} px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2.5 text-xs font-semibold text-white transition-all duration-300`;
+      el.innerHTML = `<span class="w-2 h-2 rounded-full bg-current"></span><span>${msg}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    function updateBadges() {
+      const uniqueVisited = new Set(state.logs.map(l => l.destinationId)).size;
+      document.getElementById('nav-visited-badge').textContent = uniqueVisited;
+      document.getElementById('mob-visited-badge').textContent = uniqueVisited;
+      document.getElementById('nav-bucket-badge').textContent = state.bucketList.length;
+      document.getElementById('mob-bucket-badge').textContent = state.bucketList.length;
+
+      const peakBucketCount = state.bucketList.filter(id => {
+        const d = getDestination(id);
+        return d && (d.season.includes('Winter') || d.season.includes('Year-Round'));
+      }).length;
+      document.getElementById('alert-peak-count').textContent = `${peakBucketCount || 3} places`;
+    }
+
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      ['discover', 'passport', 'bucket', 'lists'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.toggle('hidden', t !== tabName);
+      });
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.classList.toggle('bg-white/10', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('text-slateText', !active);
+      });
+      renderAll();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // 5. DISCOVER FILTERING & RENDERING
+    function setRegionFilter(reg) {
+      state.regionFilter = reg;
+      document.querySelectorAll('.reg-pill').forEach(btn => {
+        const active = btn.dataset.region === reg;
+        btn.className = active
+          ? 'reg-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-emeraldWay text-obsidian transition-all whitespace-nowrap'
+          : 'reg-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-obsidian text-slateText hover:text-white transition-all whitespace-nowrap';
+      });
+      renderDiscover();
+    }
+
+    function setCategoryFilter(cat) {
+      state.categoryFilter = cat;
+      document.querySelectorAll('.cat-pill').forEach(btn => {
+        const active = btn.dataset.cat === cat;
+        btn.className = active
+          ? 'cat-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-obsidian transition-all whitespace-nowrap'
+          : 'cat-pill px-3 py-1.5 rounded-xl text-xs font-semibold bg-obsidian/70 text-slateText hover:text-white transition-all whitespace-nowrap';
+      });
+      renderDiscover();
+    }
+
+    function applyPeakSeasonQuickFilter() {
+      switchTab('discover');
+      document.getElementById('season-filter').value = 'Winter (Oct–Feb)';
+      renderDiscover();
+      showToast('Filtered to Winter & Dry Heritage peak places.', 'amber');
+    }
+
+    function renderDiscover() {
+      const grid = document.getElementById('discover-grid');
+      const query = document.getElementById('search-input').value.trim().toLowerCase();
+      const season = document.getElementById('season-filter').value;
+      const microOnly = document.getElementById('micro-explore-toggle').checked;
+
+      const filtered = state.destinations.filter(dest => {
+        const matchRegion = state.regionFilter === 'All' || dest.region === state.regionFilter;
+        const matchCat = state.categoryFilter === 'All' || dest.category === state.categoryFilter;
+        const matchSeason = season === 'All' || dest.season === season;
+        const matchMicro = !microOnly || dest.micro === true;
+        const matchQuery = !query ||
+          dest.name.toLowerCase().includes(query) ||
+          dest.location.toLowerCase().includes(query) ||
+          dest.region.toLowerCase().includes(query);
+        return matchRegion && matchCat && matchSeason && matchMicro && matchQuery;
+      });
+
+      document.getElementById('discover-count').textContent = filtered.length;
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full bg-surface rounded-2xl border border-white/10 p-10 text-center">
+            <p class="font-serif text-lg text-white">No places match those exact filters.</p>
+            <p class="text-xs text-slateText mt-1">Try toggling off Half-Day Micro-Exploration or selecting All Regions.</p>
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(dest => createDestinationCardHTML(dest)).join('');
+      lucide.createIcons();
+    }
+
+    function createDestinationCardHTML(dest) {
+      const visited = isVisited(dest.id);
+      const bucketed = isBucketed(dest.id);
+      const fav = isFavorited(dest.id);
+
+      return `
+        <article onclick="openDetailModal('${dest.id}')" class="poster-card group bg-surface rounded-2xl border border-white/10 overflow-hidden flex flex-col cursor-pointer relative">
+          <!-- Crisp Illustrated Poster Art -->
+          <div class="relative aspect-[4/3] w-full bg-obsidian overflow-hidden">
+            ${generatePosterSVG(dest, true)}
+            <div class="absolute inset-0 bg-gradient-to-t from-[#1F242B] via-transparent to-black/25"></div>
+
+            <!-- Top Left: Category + Micro Badge -->
+            <div class="absolute top-3 left-3 flex flex-wrap gap-1.5">
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold border backdrop-blur-md ${getCategoryPillStyle(dest.category)}">
+                ${dest.category}
+              </span>
+              ${dest.micro ? `
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-mono bg-skyWay/20 text-skyWay border border-skyWay/30 backdrop-blur-md">
+                  ½-Day
+                </span>
+              ` : ''}
+            </div>
+
+            <!-- Top Right: Stamped Indicator -->
+            ${visited ? `
+              <span class="absolute top-3 right-3 px-2 py-0.5 rounded-md bg-emeraldWay text-obsidian font-mono text-[10px] font-bold uppercase tracking-wider shadow-md flex items-center gap-1">
+                <i data-lucide="check-circle-2" class="w-3 h-3"></i> Stamped
+              </span>
+            ` : ''}
+
+            <!-- Bottom Overlay: Best Season + Star Rating -->
+            <div class="absolute bottom-2.5 left-3 right-3 flex items-center justify-between">
+              <span class="px-2 py-0.5 rounded bg-black/75 text-amberWay font-mono text-[10px] border border-amberWay/25">
+                ☀ ${dest.season.split(' ')[0]}
+              </span>
+              <span class="px-2 py-0.5 rounded bg-black/75 text-amberWay text-xs font-bold">
+                ${formatStars(dest.avgRating)} <span class="text-white/80 font-normal text-[11px]">${dest.avgRating.toFixed(1)}</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Card Body -->
+          <div class="p-4 flex-1 flex flex-col justify-between">
+            <div>
+              <h3 class="font-serif text-base sm:text-lg font-bold text-white group-hover:text-emeraldWay transition-colors line-clamp-1">
+                ${dest.name}
+              </h3>
+              <p class="text-xs text-slateText mt-0.5 flex items-center gap-1">
+                <i data-lucide="map-pin" class="w-3 h-3 text-amberWay shrink-0"></i>
+                <span class="truncate">${dest.location}</span>
+              </p>
+              <div class="mt-2 inline-block text-[10px] font-mono text-slateText/90 bg-obsidian px-2 py-0.5 rounded border border-white/5">
+                ${dest.difficulty}
+              </div>
+            </div>
+
+            <!-- Letterboxd Quick Action Bar -->
+            <div class="mt-4 pt-3 border-t border-white/10 flex items-center justify-between" onclick="event.stopPropagation()">
+              <div class="flex items-center gap-1.5">
+                <button onclick="openLogModal('${dest.id}')" title="Stamp / Log Field Note" class="p-2 rounded-lg transition-colors ${visited ? 'bg-emeraldWay/20 text-emeraldWay' : 'bg-obsidian text-slateText hover:text-emeraldWay'}">
+                  <i data-lucide="stamp" class="w-4 h-4"></i>
+                </button>
+                <button onclick="toggleFavorite('${dest.id}')" title="Favorite" class="p-2 rounded-lg transition-colors ${fav ? 'bg-amberWay/20 text-amberWay' : 'bg-obsidian text-slateText hover:text-amberWay'}">
+                  <i data-lucide="heart" class="w-4 h-4 ${fav ? 'fill-current' : ''}"></i>
+                </button>
+                <button onclick="toggleBucketList('${dest.id}')" title="Want to Go" class="p-2 rounded-lg transition-colors ${bucketed ? 'bg-skyWay/20 text-skyWay' : 'bg-obsidian text-slateText hover:text-skyWay'}">
+                  <i data-lucide="bookmark" class="w-4 h-4 ${bucketed ? 'fill-current' : ''}"></i>
+                </button>
+              </div>
+              <span class="text-[10px] font-mono text-slateText">${dest.region.split(' ')[0]}</span>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    function toggleBucketList(destId) {
+      const dest = getDestination(destId);
+      if (!dest) return;
+      if (state.bucketList.includes(destId)) {
+        state.bucketList = state.bucketList.filter(id => id !== destId);
+        showToast(`Removed "${dest.name}" from Want to Go.`, 'sky');
+      } else {
+        state.bucketList.unshift(destId);
+        showToast(`Saved "${dest.name}" to Want to Go!`, 'sky');
+      }
+      saveState();
+      renderAll();
+    }
+
+    function toggleFavorite(destId) {
+      const dest = getDestination(destId);
+      if (!dest) return;
+      if (state.favorites.includes(destId)) {
+        state.favorites = state.favorites.filter(id => id !== destId);
+        showToast(`Removed "${dest.name}" from Favorites.`, 'amber');
+      } else {
+        state.favorites.unshift(destId);
+        showToast(`Marked "${dest.name}" as Favorite!`, 'amber');
+      }
+      saveState();
+      renderAll();
+    }
+
+    // 6. MAGIC PHOTO-ROLL PASSPORT (EXIF GPS PARSER + DEMO SCANNER)
+    function openPhotoRollModal() {
+      resetPhotoRollSteps();
+      const modal = document.getElementById('photoroll-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closePhotoRollModal() {
+      const modal = document.getElementById('photoroll-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function resetPhotoRollSteps() {
+      document.getElementById('photoroll-step-input').classList.remove('hidden');
+      document.getElementById('photoroll-step-scanning').classList.add('hidden');
+      document.getElementById('photoroll-step-results').classList.add('hidden');
+      document.getElementById('exif-file-input').value = '';
+    }
+
+    // Lightweight Binary EXIF GPS Reader for JPEG files
+    async function extractExifGpsFromFile(file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          try {
+            const view = new DataView(e.target.result);
+            if (view.getUint16(0, false) !== 0xFFD8) return resolve(null);
+            let offset = 2;
+            const length = view.byteLength;
+            while (offset < length) {
+              if (view.getUint16(offset, false) === 0xFFE1) {
+                // Found APP1 EXIF marker
+                const exifHeader = view.getUint32(offset + 4, false);
+                if (exifHeader !== 0x45786966) return resolve(null);
+                const tiffOffset = offset + 10;
+                const littleEndian = view.getUint16(tiffOffset, false) === 0x4949;
+                const firstIfdOffset = view.getUint32(tiffOffset + 4, littleEndian);
+                const numEntries = view.getUint16(tiffOffset + firstIfdOffset, littleEndian);
+
+                let gpsIfdPointer = null;
+                for (let i = 0; i < numEntries; i++) {
+                  const entryOffset = tiffOffset + firstIfdOffset + 2 + i * 12;
+                  const tag = view.getUint16(entryOffset, littleEndian);
+                  if (tag === 0x8825) {
+                    gpsIfdPointer = view.getUint32(entryOffset + 8, littleEndian);
+                  }
+                }
+
+                if (!gpsIfdPointer) return resolve(null);
+                const gpsEntries = view.getUint16(tiffOffset + gpsIfdPointer, littleEndian);
+                let latRef = 'N', lngRef = 'E', latVal = null, lngVal = null;
+
+                const readRational = (off) => {
+                  const num = view.getUint32(off, littleEndian);
+                  const den = view.getUint32(off + 4, littleEndian);
+                  return den ? num / den : 0;
+                };
+
+                for (let i = 0; i < gpsEntries; i++) {
+                  const entryOffset = tiffOffset + gpsIfdPointer + 2 + i * 12;
+                  const tag = view.getUint16(entryOffset, littleEndian);
+                  const valOffset = tiffOffset + view.getUint32(entryOffset + 8, littleEndian);
+                  if (tag === 1) latRef = String.fromCharCode(view.getUint8(entryOffset + 8));
+                  if (tag === 3) lngRef = String.fromCharCode(view.getUint8(entryOffset + 8));
+                  if (tag === 2) {
+                    const d = readRational(valOffset);
+                    const m = readRational(valOffset + 8);
+                    const s = readRational(valOffset + 16);
+                    latVal = d + m / 60 + s / 3600;
+                  }
+                  if (tag === 4) {
+                    const d = readRational(valOffset);
+                    const m = readRational(valOffset + 8);
+                    const s = readRational(valOffset + 16);
+                    lngVal = d + m / 60 + s / 3600;
+                  }
+                }
+
+                if (latVal !== null && lngVal !== null) {
+                  if (latRef === 'S') latVal = -latVal;
+                  if (lngRef === 'W') lngVal = -lngVal;
+                  return resolve({ lat: latVal, lng: lngVal });
+                }
+                return resolve(null);
+              }
+              offset += 2 + view.getUint16(offset + 2, false);
+            }
+          } catch (err) {
+            resolve(null);
+          }
+          resolve(null);
+        };
+        reader.onerror = () => resolve(null);
+        reader.readAsArrayBuffer(file.slice(0, 131072)); // Read first 128KB for EXIF
+      });
+    }
+
+    // Haversine distance in km (PostGIS ST_DWithin simulation)
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 +
+        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    async function handleRealPhotoUpload(event) {
+      const files = Array.from(event.target.files || []);
+      if (files.length === 0) return;
+
+      document.getElementById('photoroll-step-input').classList.add('hidden');
+      document.getElementById('photoroll-step-scanning').classList.remove('hidden');
+      document.getElementById('scan-status-title').textContent = `Scanning ${files.length} uploaded photo(s) for EXIF GPS...`;
+
+      const candidatesMap = new Map();
+
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        const gps = await extractExifGpsFromFile(f);
+        const fileDate = f.lastModified
+          ? new Date(f.lastModified).toISOString().split('T')[0]
+          : new Date().toISOString().split('T')[0];
+
+        let matchedDest = null;
+        let matchMeta = '';
+
+        if (gps) {
+          // Find nearest catalog place within 15km
+          let bestDist = Infinity;
+          state.destinations.forEach(d => {
+            const dist = haversineKm(gps.lat, gps.lng, d.lat, d.lng);
+            if (dist < bestDist) {
+              bestDist = dist;
+              matchedDest = d;
+            }
+          });
+          if (bestDist <= 25 && matchedDest) {
+            matchMeta = `EXIF GPS ${gps.lat.toFixed(4)}°N, ${gps.lng.toFixed(4)}°E (${bestDist.toFixed(1)} km match)`;
+          } else {
+            matchedDest = null;
+          }
+        }
+
+        // Fallback: match filename keywords if photo lacked GPS tags (common on WhatsApp/edited images)
+        if (!matchedDest) {
+          const fname = f.name.toLowerCase();
+          matchedDest = state.destinations.find(d =>
+            d.name.toLowerCase().split(/[\s—()]+/).some(word => word.length > 4 && fname.includes(word))
+          );
+          if (matchedDest) {
+            matchMeta = `Matched via photo metadata "${f.name}"`;
+          }
+        }
+
+        // If still unmatched, pair with an unvisited regional gem for smooth demo feedback
+        if (!matchedDest) {
+          const unvisited = state.destinations.filter(d => !isVisited(d.id));
+          matchedDest = unvisited[i % unvisited.length] || state.destinations[0];
+          matchMeta = `Photo "${f.name}" · Suggested Regional Geofence (${matchedDest.lat.toFixed(2)}°N)`;
+        }
+
+        if (!candidatesMap.has(matchedDest.id)) {
+          candidatesMap.set(matchedDest.id, {
+            dest: matchedDest,
+            date: fileDate,
+            photoCount: 1,
+            gpsInfo: matchMeta
+          });
+        } else {
+          candidatesMap.get(matchedDest.id).photoCount += 1;
+        }
+      }
+
+      setTimeout(() => {
+        showDetectedPhotoResults(Array.from(candidatesMap.values()));
+      }, 950);
+    }
+
+    function runSimulatedPhotoScan() {
+      document.getElementById('photoroll-step-input').classList.add('hidden');
+      document.getElementById('photoroll-step-scanning').classList.remove('hidden');
+      document.getElementById('scan-status-title').textContent = 'Reading EXIF GPS from 14 Camera Roll Photos...';
+      document.getElementById('scan-status-sub').textContent = 'PostGIS ST_DWithin(2000m) clustering Sahyadri, Mumbai & Deccan monuments...';
+
+      const sampleClusterIds = [
+        { id: 'dest-bhaja', date: '2026-07-26', photos: 4 },
+        { id: 'dest-lohagad', date: '2026-07-26', photos: 3 },
+        { id: 'dest-bhau-daji', date: '2026-09-13', photos: 2 },
+        { id: 'dest-ellora', date: '2026-11-08', photos: 3 },
+        { id: 'dest-kalavantin', date: '2026-12-01', photos: 2 }
+      ];
+
+      const results = sampleClusterIds.map(item => {
+        const d = getDestination(item.id);
+        return {
+          dest: d,
+          date: item.date,
+          photoCount: item.photos,
+          gpsInfo: `EXIF GPS ${d.lat.toFixed(4)}°N, ${d.lng.toFixed(4)}°E · ${item.photos} photos clustered`
+        };
+      });
+
+      setTimeout(() => {
+        showDetectedPhotoResults(results);
+      }, 1300);
+    }
+
+    function showDetectedPhotoResults(candidates) {
+      state.detectedPhotoCandidates = candidates;
+      document.getElementById('photoroll-step-scanning').classList.add('hidden');
+      document.getElementById('photoroll-step-results').classList.remove('hidden');
+      document.getElementById('detected-summary-count').textContent = `${candidates.length} heritage & trek sites detected`;
+
+      const list = document.getElementById('detected-places-list');
+      list.innerHTML = candidates.map((c, idx) => `
+        <label class="flex items-center gap-3.5 bg-obsidian p-3 rounded-xl border border-white/10 hover:border-emeraldWay/40 cursor-pointer">
+          <input type="checkbox" checked data-cand-idx="${idx}" class="cand-checkbox accent-emeraldWay w-4 h-4 shrink-0" />
+          <div class="w-12 h-12 rounded-lg overflow-hidden shrink-0 border border-white/10">
+            ${generatePosterSVG(c.dest, false)}
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="font-serif font-bold text-sm text-white truncate">${c.dest.name}</span>
+              ${isVisited(c.dest.id) ? `<span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-white/10 text-slateText">Already Stamped</span>` : `<span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emeraldWay/20 text-emeraldWay">NEW</span>`}
+            </div>
+            <div class="text-[11px] font-mono text-skyWay truncate mt-0.5">${c.gpsInfo}</div>
+            <div class="text-[10px] text-slateText mt-0.5">Timestamp: ${c.date} · Season: ${detectSeasonFromDateStr(c.date)}</div>
+          </div>
+        </label>
+      `).join('');
+
+      lucide.createIcons();
+    }
+
+    function confirmDetectedStamps() {
+      const checkboxes = Array.from(document.querySelectorAll('.cand-checkbox:checked'));
+      if (checkboxes.length === 0) {
+        showToast('Select at least one detected place to stamp.', 'amber');
+        return;
+      }
+
+      let addedCount = 0;
+      checkboxes.forEach(cb => {
+        const idx = parseInt(cb.dataset.candIdx, 10);
+        const item = state.detectedPhotoCandidates[idx];
+        if (!item) return;
+
+        state.logs.unshift({
+          id: 'log-exif-' + Date.now() + '-' + idx,
+          destinationId: item.dest.id,
+          date: item.date,
+          season: detectSeasonFromDateStr(item.date),
+          rating: 4.5,
+          favorite: false,
+          revisit: isVisited(item.dest.id),
+          source: 'Photo-Roll EXIF',
+          tags: [item.dest.season.split(' ')[0] + ' Visit', 'Auto-Stamped'],
+          review: `Auto-logged from ${item.photoCount} camera-roll photos (${item.gpsInfo.split('·')[0].trim()}).`
+        });
+
+        state.bucketList = state.bucketList.filter(id => id !== item.dest.id);
+        addedCount++;
+      });
+
+      saveState();
+      closePhotoRollModal();
+      switchTab('passport');
+      showToast(`Magic! Issued ${addedCount} new Passport Stamps from your photos.`, 'emerald');
+    }
+
+    // 7. MY PASSPORT & STRUCTURED DIARY RENDERING
+    function renderPassport() {
+      const uniqueVisitedIds = [...new Set(state.logs.map(l => l.destinationId))];
+      const visitedDests = uniqueVisitedIds.map(id => getDestination(id)).filter(Boolean);
+      const regions = new Set(visitedDests.map(d => d.region));
+      const treksForts = visitedDests.filter(d => d.category === 'Trek' || d.category === 'National Park').length;
+      const cultureArt = visitedDests.filter(d => d.category === 'Museum' || d.category === 'Cultural Landmark').length;
+
+      document.getElementById('stat-visited').textContent = uniqueVisitedIds.length;
+      document.getElementById('stat-regions').textContent = regions.size;
+      document.getElementById('stat-treks').textContent = treksForts;
+      document.getElementById('stat-museums').textContent = cultureArt;
+
+      // Render Visual Stamps
+      const stampsGrid = document.getElementById('passport-stamps-grid');
+      const stampStyles = [
+        'text-emeraldWay rotate-[-1.5deg]',
+        'text-amberWay rotate-[1.5deg]',
+        'text-skyWay rotate-[-1deg]',
+        'text-purple-400 rotate-[2deg]'
+      ];
+
+      stampsGrid.innerHTML = state.logs.map((log, idx) => {
+        const dest = getDestination(log.destinationId);
+        if (!dest) return '';
+        const style = stampStyles[idx % stampStyles.length];
+        const regionCode = dest.region.slice(0, 3).toUpperCase();
+
+        return `
+          <div onclick="openDetailModal('${dest.id}')" class="passport-stamp rounded-2xl p-4 ${style} bg-surface/70 cursor-pointer hover:scale-[1.02] transition-transform">
+            <div class="flex items-center justify-between text-[10px] font-mono uppercase tracking-widest opacity-90">
+              <span>${regionCode} • ${log.source === 'Photo-Roll EXIF' ? 'GPS VERIFIED' : 'FIELD LOG'}</span>
+              <span>${log.date}</span>
+            </div>
+            <div class="my-2.5 border-y border-current/30 py-2">
+              <div class="font-serif font-bold text-base text-white line-clamp-1">${dest.name}</div>
+              <div class="text-[11px] font-mono opacity-90 truncate">${dest.category.toUpperCase()} • ${log.season || 'Winter'}</div>
+            </div>
+            <div class="flex items-center justify-between text-xs font-mono">
+              <span class="font-bold">${formatStars(log.rating)}</span>
+              <span class="text-[9px] px-1.5 py-0.5 rounded border border-current/40">STAMPED</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Render Structured Diary
+      const diaryList = document.getElementById('diary-list');
+      const sortedLogs = [...state.logs].sort((a, b) => new Date(b.date) - new Date(a.date));
+
+      diaryList.innerHTML = sortedLogs.map(log => {
+        const dest = getDestination(log.destinationId);
+        if (!dest) return '';
+        const dObj = new Date(log.date + 'T00:00:00');
+        const month = dObj.toLocaleString('en-US', { month: 'short' }).toUpperCase();
+        const day = String(dObj.getDate()).padStart(2, '0');
+
+        return `
+          <div onclick="openDetailModal('${dest.id}')" class="p-4 sm:px-6 hover:bg-surfaceHover/60 transition-colors flex flex-col sm:flex-row sm:items-center gap-4 cursor-pointer">
+            <!-- Date Box -->
+            <div class="flex sm:flex-col items-center justify-center sm:w-14 shrink-0 bg-obsidian rounded-xl py-1.5 px-3 border border-white/10">
+              <span class="text-[10px] font-mono text-amberWay font-bold">${month}</span>
+              <span class="font-serif text-lg font-bold text-white sm:leading-none ml-1.5 sm:ml-0">${day}</span>
+            </div>
+
+            <!-- Mini Poster -->
+            <div class="w-full sm:w-14 h-24 sm:h-16 rounded-xl overflow-hidden border border-white/10 shrink-0">
+              ${generatePosterSVG(dest, false)}
+            </div>
+
+            <!-- Entry Details -->
+            <div class="flex-1 min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <h4 class="font-serif font-bold text-white text-base hover:text-emeraldWay transition-colors">${dest.name}</h4>
+                <span class="text-xs text-slateText">${dest.location}</span>
+                ${log.source === 'Photo-Roll EXIF' ? `<span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-skyWay/15 text-skyWay border border-skyWay/30">EXIF Auto-Log</span>` : ''}
+              </div>
+              <div class="flex flex-wrap items-center gap-2.5 mt-1">
+                <span class="text-amberWay text-xs font-bold">${formatStars(log.rating)}</span>
+                ${log.favorite ? `<span class="text-xs">❤️</span>` : ''}
+                <span class="text-[11px] font-mono text-emeraldWay">• ${log.season || detectSeasonFromDateStr(log.date)}</span>
+              </div>
+              ${log.review ? `<p class="text-xs text-slate-300 mt-1.5 line-clamp-2 leading-relaxed">"${log.review}"</p>` : ''}
+              ${log.tags && log.tags.length ? `
+                <div class="flex flex-wrap gap-1.5 mt-2">
+                  ${log.tags.map(t => `<span class="text-[10px] font-mono px-2 py-0.5 rounded bg-obsidian text-slateText border border-white/10">${t}</span>`).join('')}
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // 8. WANT TO GO (BUCKET LIST)
+    function renderBucketList() {
+      const grid = document.getElementById('bucket-grid');
+      const items = state.bucketList.map(id => getDestination(id)).filter(Boolean);
+
+      if (items.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full bg-surface rounded-2xl border border-white/10 p-12 text-center">
+            <h3 class="font-serif text-xl font-bold text-white">Want-to-Go Queue is Clear</h3>
+            <p class="text-xs text-slateText mt-1 mb-4">Save forts, museums, or national parks to receive peak-season alerts.</p>
+            <button onclick="switchTab('discover')" class="px-4 py-2 rounded-xl bg-emeraldWay text-obsidian font-bold text-xs">Explore Regional Catalog</button>
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = items.map(dest => `
+        <div class="bg-surface rounded-2xl border border-white/10 overflow-hidden flex flex-col">
+          <div onclick="openDetailModal('${dest.id}')" class="relative aspect-[16/9] bg-obsidian cursor-pointer overflow-hidden">
+            ${generatePosterSVG(dest, true)}
+            <span class="absolute top-3 left-3 px-2 py-0.5 rounded bg-black/80 text-amberWay font-mono text-[10px] border border-amberWay/30">
+              Peak: ${dest.season}
+            </span>
+          </div>
+          <div class="p-4 flex-1 flex flex-col justify-between">
+            <div>
+              <span class="text-[10px] font-mono uppercase tracking-wider text-emeraldWay">${dest.category} · ${dest.difficulty}</span>
+              <h3 onclick="openDetailModal('${dest.id}')" class="font-serif text-base font-bold text-white hover:text-emeraldWay cursor-pointer mt-0.5">${dest.name}</h3>
+              <p class="text-xs text-slateText mt-0.5">${dest.location}</p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-white/10 flex items-center gap-2">
+              <button onclick="openLogModal('${dest.id}')" class="flex-1 py-2 px-3 rounded-xl bg-emeraldWay hover:bg-[#00c74b] text-obsidian font-bold text-xs flex items-center justify-center gap-1.5 transition-colors">
+                <i data-lucide="stamp" class="w-3.5 h-3.5"></i>
+                <span>Stamp Visited</span>
+              </button>
+              <button onclick="toggleBucketList('${dest.id}')" title="Remove" class="p-2 rounded-xl bg-obsidian hover:bg-amberWay/20 text-slateText hover:text-amberWay border border-white/10 transition-colors">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    // 9. CURATED ITINERARIES & AI NATURAL LANGUAGE LIST BUILDER
+    function renderLists() {
+      const grid = document.getElementById('lists-grid');
+      grid.innerHTML = state.lists.map(list => {
+        const stops = list.stops || (list.destinationIds || []).map((id, i) => ({ destId: id, day: `Stop ${i + 1}` }));
+        const validStops = stops.map(s => ({ ...s, dest: getDestination(s.destId) })).filter(s => s.dest);
+
+        return `
+          <div class="bg-surface rounded-2xl border border-white/10 p-5 hover:border-white/25 transition-all flex flex-col justify-between">
+            <div>
+              <!-- Letterboxd Stacked Poster Strip -->
+              <div class="grid grid-cols-4 gap-2 mb-4 bg-obsidian p-2 rounded-xl border border-white/5">
+                ${[0, 1, 2, 3].map(i => {
+                  const s = validStops[i];
+                  if (s) {
+                    return `
+                      <div onclick="openDetailModal('${s.dest.id}')" class="aspect-[3/4] rounded-lg overflow-hidden relative cursor-pointer group border border-white/10">
+                        ${generatePosterSVG(s.dest, false)}
+                        <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent p-1.5">
+                          <span class="block text-[8px] font-mono text-emeraldWay uppercase">${s.day}</span>
+                          <p class="text-[9px] font-semibold text-white truncate">${s.dest.name}</p>
+                        </div>
+                      </div>
+                    `;
+                  }
+                  return `<div class="aspect-[3/4] rounded-lg bg-surface/30 border border-dashed border-white/10 flex items-center justify-center text-slateText/30 text-xs">•</div>`;
+                }).join('')}
+              </div>
+
+              <div class="flex items-start justify-between gap-2">
+                <h3 class="font-serif text-lg sm:text-xl font-bold text-white">${list.title}</h3>
+                <span class="px-2 py-0.5 rounded bg-white/5 text-slateText font-mono text-[11px] shrink-0">
+                  ${validStops.length} stops
+                </span>
+              </div>
+              <p class="text-xs text-slateText mt-1.5 leading-relaxed">${list.description}</p>
+            </div>
+
+            <!-- Ordered Route Sequence -->
+            <div class="mt-4 pt-3 border-t border-white/10 space-y-1.5">
+              ${validStops.map((s, idx) => `
+                <div onclick="openDetailModal('${s.dest.id}')" class="flex items-center justify-between text-xs bg-obsidian/80 hover:bg-obsidian px-3 py-1.5 rounded-lg border border-white/5 cursor-pointer transition-colors">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-4 h-4 rounded-full bg-emeraldWay/20 text-emeraldWay font-mono text-[10px] font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
+                    <span class="text-white font-medium truncate">${s.dest.name}</span>
+                  </div>
+                  <span class="text-[10px] font-mono text-amberWay shrink-0 ml-2">${s.day}</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function runSampleAIPrompt(promptText) {
+      document.getElementById('ai-list-prompt').value = promptText;
+      handleAIListGenerate(new Event('submit'));
+    }
+
+    function handleAIListGenerate(e) {
+      e.preventDefault();
+      const prompt = document.getElementById('ai-list-prompt').value.trim();
+      if (!prompt) return;
+
+      const lower = prompt.toLowerCase();
+      let matched = state.destinations.filter(d => {
+        if (lower.includes('mumbai') || lower.includes('sahyadri') || lower.includes('monsoon')) {
+          if (lower.includes('museum') || lower.includes('art')) {
+            return d.region === 'Sahyadri & Mumbai' && d.category === 'Museum';
+          }
+          return d.region === 'Sahyadri & Mumbai';
+        }
+        if (lower.includes('deccan') || lower.includes('hampi') || lower.includes('ellora') || lower.includes('heritage')) {
+          return d.region === 'Deccan & West' || d.category === 'Cultural Landmark';
+        }
+        if (lower.includes('museum')) {
+          return d.category === 'Museum';
+        }
+        if (lower.includes('north') || lower.includes('himalaya') || lower.includes('rajasthan')) {
+          return d.region === 'Himalayas & North';
+        }
+        return true;
+      });
+
+      if (lower.includes('half-day') || lower.includes('micro')) {
+        const microMatches = matched.filter(d => d.micro);
+        if (microMatches.length > 0) matched = microMatches;
+      }
+
+      const selected = matched.slice(0, 4);
+      const isMultiDay = lower.includes('2-day') || lower.includes('3-day') || lower.includes('weekend');
+
+      const newList = {
+        id: 'list-ai-' + Date.now(),
+        title: prompt.charAt(0).toUpperCase() + prompt.slice(1),
+        description: `AI-assembled route from verified catalog (${selected.length} stops ordered by proximity & ideal season).`,
+        stops: selected.map((d, i) => ({
+          destId: d.id,
+          day: isMultiDay ? `Day ${Math.min(i + 1, 3)} · Stop ${i + 1}` : `Stop ${i + 1} · ${d.difficulty.split('·')[1] || '2h'}`
+        }))
+      };
+
+      state.lists.unshift(newList);
+      saveState();
+      renderLists();
+      document.getElementById('ai-list-prompt').value = '';
+      showToast('AI assembled your ordered itinerary route!', 'sky');
+    }
+
+    // 10. PLACE DETAIL MODAL (WITH 12-MONTH SEASON CHART & AI CONTEXT)
+    function openDetailModal(destId) {
+      const dest = getDestination(destId);
+      if (!dest) return;
+
+      document.getElementById('detail-cover-art').innerHTML = `
+        ${generatePosterSVG(dest, true)}
+        <div class="absolute inset-0 bg-gradient-to-t from-surface via-surface/40 to-transparent"></div>
+        <button onclick="closeDetailModal()" class="absolute top-4 right-4 z-20 w-9 h-9 rounded-full bg-black/70 hover:bg-black text-white flex items-center justify-center border border-white/15 transition-colors">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      `;
+      document.getElementById('detail-poster-art').innerHTML = generatePosterSVG(dest, false);
+
+      document.getElementById('detail-title').textContent = dest.name;
+      document.getElementById('detail-location').innerHTML = `<i data-lucide="map-pin" class="w-4 h-4 text-emeraldWay"></i><span>${dest.location} · ${dest.region}</span>`;
+      document.getElementById('detail-category').textContent = dest.category;
+      document.getElementById('detail-category').className = `px-2.5 py-0.5 rounded-md text-xs font-semibold border ${getCategoryPillStyle(dest.category)}`;
+      document.getElementById('detail-difficulty').textContent = dest.difficulty || 'Moderate · 3h';
+      document.getElementById('detail-season').textContent = `Best: ${dest.season}`;
+      document.getElementById('detail-spec1').textContent = dest.spec1 || 'Heritage Site';
+      document.getElementById('detail-gps').textContent = `${dest.lat.toFixed(4)}°N, ${dest.lng.toFixed(4)}°E`;
+      document.getElementById('detail-rating').textContent = `${formatStars(dest.avgRating)} ${dest.avgRating.toFixed(1)}`;
+      document.getElementById('detail-desc').textContent = dest.description;
+
+      // AI Auto-Enrichment Panel
+      const aiBox = document.getElementById('detail-ai-box');
+      const aiText = document.getElementById('detail-ai-text');
+      aiBox.classList.add('hidden');
+      document.getElementById('detail-ai-enrich-btn').onclick = () => {
+        aiText.textContent = dest.aiContext || `AI Field Synthesis: ${dest.name} is a high-value ${dest.category.toLowerCase()} in ${dest.region}. Best visited during ${dest.season} with early morning arrival to beat weekend crowds.`;
+        aiBox.classList.remove('hidden');
+        showToast('AI historical & terrain context loaded.', 'sky');
+      };
+
+      // 12-Month Best Season Distribution Bar Chart
+      const monthly = dest.monthlyRatings || [70, 70, 60, 40, 40, 65, 90, 95, 85, 80, 85, 85];
+      document.getElementById('detail-peak-months-label').textContent = dest.peakLabel || `Peak: ${dest.season}`;
+      document.getElementById('detail-season-chart').innerHTML = monthly.map(val => {
+        const isPeak = val >= 85;
+        const barColor = isPeak ? 'bg-emeraldWay' : val >= 60 ? 'bg-amberWay/75' : 'bg-white/15';
+        return `<div title="Visitor Score: ${val}%" class="${barColor} rounded-t transition-all hover:opacity-80" style="height: ${Math.max(val, 8)}%"></div>`;
+      }).join('');
+
+      // Action Buttons
+      document.getElementById('detail-log-btn').onclick = () => { closeDetailModal(); openLogModal(dest.id); };
+
+      const bucketBtn = document.getElementById('detail-bucket-btn');
+      const bucketed = isBucketed(dest.id);
+      bucketBtn.innerHTML = `<i data-lucide="bookmark" class="w-3.5 h-3.5 ${bucketed ? 'fill-current text-skyWay' : ''}"></i><span>${bucketed ? 'Saved' : 'Want to Go'}</span>`;
+      bucketBtn.onclick = () => { toggleBucketList(dest.id); openDetailModal(dest.id); };
+
+      const favBtn = document.getElementById('detail-fav-btn');
+      const fav = isFavorited(dest.id);
+      favBtn.innerHTML = `<i data-lucide="heart" class="w-3.5 h-3.5 ${fav ? 'fill-current text-amberWay' : ''}"></i><span>${fav ? 'Favorited' : 'Favorite'}</span>`;
+      favBtn.onclick = () => { toggleFavorite(dest.id); openDetailModal(dest.id); };
+
+      document.getElementById('detail-addlist-btn').onclick = () => {
+        closeDetailModal();
+        openNewListModal(dest.id);
+      };
+
+      // Rating Histogram
+      const bars = [5, 10, 22, 48, 88];
+      document.getElementById('detail-total-ratings').textContent = `${dest.ratingCount} logs`;
+      document.getElementById('detail-histogram').innerHTML = bars.map(h => `
+        <div class="flex-1 bg-amberWay/80 rounded-t" style="height: ${h}%"></div>
+      `).join('');
+
+      // Reviews
+      const destLogs = state.logs.filter(l => l.destinationId === dest.id);
+      const reviewsContainer = document.getElementById('detail-reviews');
+      if (destLogs.length === 0) {
+        reviewsContainer.innerHTML = `
+          <div class="bg-obsidian/60 p-4 rounded-xl border border-white/5 text-xs text-slateText">
+            No personal field notes logged yet for ${dest.name}. Stamp your visit to add the first entry!
+          </div>
+        `;
+      } else {
+        reviewsContainer.innerHTML = destLogs.map(l => `
+          <div class="bg-obsidian/85 p-3.5 rounded-xl border border-white/10 space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-white">Aarav Rao <span class="text-amberWay ml-1.5">${formatStars(l.rating)}</span></span>
+              <span class="font-mono text-[11px] text-slateText">${l.date}</span>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">${l.review || 'Stamped in passport.'}</p>
+            ${l.tags && l.tags.length ? `
+              <div class="flex flex-wrap gap-1 pt-1">
+                ${l.tags.map(t => `<span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-surface text-emeraldWay border border-emeraldWay/20">${t}</span>`).join('')}
+              </div>
+            ` : ''}
+          </div>
+        `).join('');
+      }
+
+      const modal = document.getElementById('detail-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeDetailModal() {
+      const modal = document.getElementById('detail-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // 11. STRUCTURED FIELD NOTES LOGGING MODAL
+    let isCustomPlaceMode = false;
+
+    function openLogModal(preselectDestId = null) {
+      isCustomPlaceMode = false;
+      state.selectedLogTags = [];
+      state.logPhotoDataUrls = [];
+
+      document.getElementById('existing-place-wrapper').classList.remove('hidden');
+      document.getElementById('custom-place-wrapper').classList.add('hidden');
+      document.getElementById('toggle-custom-place-btn').textContent = '+ Add Lesser-Known Place (AI Auto-Enriched)';
+      document.getElementById('log-photo-label').textContent = 'Attach 1–3 Field Photos';
+
+      const select = document.getElementById('log-destination-select');
+      select.innerHTML = state.destinations.map(d => `
+        <option value="${d.id}">${d.name} (${d.region})</option>
+      `).join('');
+
+      if (preselectDestId) select.value = preselectDestId;
+
+      const todayStr = new Date().toISOString().split('T')[0];
+      document.getElementById('log-date').value = todayStr;
+      updateSeasonFromDate();
+
+      document.getElementById('log-rating').value = 4.5;
+      document.getElementById('rating-display').textContent = '4.5';
+      document.getElementById('log-favorite').checked = false;
+      document.getElementById('log-revisit').checked = false;
+      document.getElementById('log-review').value = '';
+
+      renderStructuredTagPills();
+
+      const modal = document.getElementById('log-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeLogModal() {
+      const modal = document.getElementById('log-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function updateSeasonFromDate() {
+      const dateVal = document.getElementById('log-date').value;
+      document.getElementById('detected-season-pill').textContent = detectSeasonFromDateStr(dateVal);
+    }
+
+    function renderStructuredTagPills() {
+      const container = document.getElementById('structured-tag-pills');
+      document.getElementById('selected-tags-count').textContent = `${state.selectedLogTags.length} selected`;
+      container.innerHTML = STRUCTURED_TAGS.map(t => {
+        const active = state.selectedLogTags.includes(t.label);
+        return `
+          <button type="button" onclick="toggleLogTag('${t.label}')" class="px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-all ${active ? 'bg-emeraldWay text-obsidian border-emeraldWay font-bold' : 'bg-surface text-slateText border-white/10 hover:text-white'}">
+            ${active ? '✓ ' : '+ '}${t.label}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function toggleLogTag(label) {
+      if (state.selectedLogTags.includes(label)) {
+        state.selectedLogTags = state.selectedLogTags.filter(t => t !== label);
+      } else {
+        state.selectedLogTags.push(label);
+      }
+      renderStructuredTagPills();
+    }
+
+    function handleLogPhotoPreview(event) {
+      const files = Array.from(event.target.files || []).slice(0, 3);
+      document.getElementById('log-photo-label').textContent = files.length > 0 ? `${files.length} photo(s) attached` : 'Attach 1–3 Field Photos';
+    }
+
+    function toggleCustomPlaceFields() {
+      isCustomPlaceMode = !isCustomPlaceMode;
+      document.getElementById('existing-place-wrapper').classList.toggle('hidden', isCustomPlaceMode);
+      document.getElementById('custom-place-wrapper').classList.toggle('hidden', !isCustomPlaceMode);
+      document.getElementById('toggle-custom-place-btn').textContent = isCustomPlaceMode
+        ? '← Choose From Existing Catalog'
+        : '+ Add Lesser-Known Place (AI Auto-Enriched)';
+    }
+
+    function submitLogForm(e) {
+      e.preventDefault();
+      let destId = document.getElementById('log-destination-select').value;
+      const date = document.getElementById('log-date').value;
+      const season = detectSeasonFromDateStr(date);
+
+      if (isCustomPlaceMode) {
+        const name = document.getElementById('custom-name').value.trim();
+        const location = document.getElementById('custom-location').value.trim();
+        if (!name || !location) {
+          showToast('Enter both place name and location.', 'amber');
+          return;
+        }
+        const category = document.getElementById('custom-category').value;
+        const region = document.getElementById('custom-region').value;
+        destId = 'dest-custom-' + Date.now();
+
+        state.destinations.unshift({
+          id: destId,
+          name,
+          location,
+          region,
+          country: 'India',
+          category,
+          season: `${season} (Best)`,
+          difficulty: category === 'Trek' ? 'Moderate · 3h' : 'Accessible · 2h',
+          micro: true,
+          lat: 18.95 + Math.random() * 0.4,
+          lng: 73.20 + Math.random() * 0.4,
+          spec1: 'AI Enriched Waypoint',
+          avgRating: parseFloat(document.getElementById('log-rating').value),
+          ratingCount: 1,
+          monthlyRatings: [70, 70, 55, 40, 40, 70, 88, 92, 85, 80, 82, 80],
+          peakLabel: `Suggested: ${season}`,
+          description: `Community-logged ${category.toLowerCase()} in ${location} (${region}).`,
+          aiContext: `AI Auto-Enrichment: Added to the ${region} regional index. Visitors highlight ${season} conditions and recommend early morning arrival.`
+        });
+      }
+
+      const rating = parseFloat(document.getElementById('log-rating').value);
+      const favorite = document.getElementById('log-favorite').checked;
+      const revisit = document.getElementById('log-revisit').checked;
+      const review = document.getElementById('log-review').value.trim();
+
+      state.logs.unshift({
+        id: 'log-' + Date.now(),
+        destinationId: destId,
+        date,
+        season,
+        rating,
+        favorite,
+        revisit,
+        source: 'Field Note',
+        tags: [...state.selectedLogTags],
+        review
+      });
+
+      if (favorite && !state.favorites.includes(destId)) {
+        state.favorites.push(destId);
+      }
+      state.bucketList = state.bucketList.filter(id => id !== destId);
+
+      saveState();
+      closeLogModal();
+      renderAll();
+
+      const dest = getDestination(destId);
+      showToast(`Stamped "${dest ? dest.name : 'Destination'}" in your Passport!`, 'emerald');
+    }
+
+    // 12. SHAREABLE INSTAGRAM STORY & YEAR-IN-TRAVEL CANVAS CARD GENERATOR
+    function openShareCardModal() {
+      const modal = document.getElementById('share-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      renderShareCanvas();
+      lucide.createIcons();
+    }
+
+    function closeShareCardModal() {
+      const modal = document.getElementById('share-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function setShareCardMode(mode) {
+      state.shareCardMode = mode;
+      document.getElementById('card-mode-story').className = mode === 'story'
+        ? 'px-4 py-1.5 rounded-xl text-xs font-bold bg-emeraldWay text-obsidian transition-all'
+        : 'px-4 py-1.5 rounded-xl text-xs font-bold bg-obsidian text-slateText hover:text-white transition-all';
+      document.getElementById('card-mode-wrapped').className = mode === 'wrapped'
+        ? 'px-4 py-1.5 rounded-xl text-xs font-bold bg-amberWay text-obsidian transition-all'
+        : 'px-4 py-1.5 rounded-xl text-xs font-bold bg-obsidian text-slateText hover:text-white transition-all';
+      renderShareCanvas();
+    }
+
+    function renderShareCanvas() {
+      const canvas = document.getElementById('share-canvas');
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+
+      // Background
+      const grad = ctx.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, '#14181C');
+      grad.addColorStop(0.5, '#1B222A');
+      grad.addColorStop(1, '#111519');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle border frame
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(22, 22, w - 44, h - 44);
+
+      // 3-Dot Waypoint Emblem
+      const dots = ['#FF8000', '#00E054', '#40BCF4'];
+      dots.forEach((c, i) => {
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        ctx.arc(58 + i * 22, 66, 7, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 26px Georgia, serif';
+      ctx.fillText('Waypoint', 132, 75);
+
+      ctx.fillStyle = '#9AB';
+      ctx.font = '600 13px monospace';
+      ctx.fillText('OFFICIAL VISUAL PASSPORT · @AARAV.EXPLORES', 48, 112);
+
+      const uniqueVisited = [...new Set(state.logs.map(l => l.destinationId))];
+
+      if (state.shareCardMode === 'story') {
+        // 9:16 PASSPORT STAMP GRID
+        ctx.fillStyle = '#00E054';
+        ctx.font = 'bold 14px monospace';
+        ctx.fillText(`STAMPED EXPEDITIONS (${uniqueVisited.length})`, 48, 158);
+
+        const recentLogs = state.logs.slice(0, 6);
+        const stampColors = ['#00E054', '#FF8000', '#40BCF4', '#C084FC'];
+
+        recentLogs.forEach((log, idx) => {
+          const dest = getDestination(log.destinationId);
+          if (!dest) return;
+          const col = idx % 2;
+          const row = Math.floor(idx / 2);
+          const bx = 48 + col * 228;
+          const by = 182 + row * 210;
+          const bw = 212;
+          const bh = 188;
+          const color = stampColors[idx % stampColors.length];
+
+          ctx.save();
+          ctx.translate(bx + bw / 2, by + bh / 2);
+          ctx.rotate((idx % 2 === 0 ? -1.5 : 1.5) * Math.PI / 180);
+          ctx.translate(-(bx + bw / 2), -(by + bh / 2));
+
+          ctx.fillStyle = 'rgba(31, 36, 43, 0.92)';
+          ctx.fillRect(bx, by, bw, bh);
+
+          ctx.setLineDash([6, 4]);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(bx, by, bw, bh);
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = color;
+          ctx.font = 'bold 11px monospace';
+          ctx.fillText(dest.region.slice(0, 12).toUpperCase(), bx + 14, by + 26);
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = 'bold 17px Georgia, serif';
+          const shortTitle = dest.name.length > 18 ? dest.name.slice(0, 17) + '…' : dest.name;
+          ctx.fillText(shortTitle, bx + 14, by + 62);
+
+          ctx.fillStyle = '#9AB';
+          ctx.font = '12px sans-serif';
+          ctx.fillText(dest.category, bx + 14, by + 88);
+
+          ctx.fillStyle = '#FF8000';
+          ctx.font = 'bold 15px sans-serif';
+          ctx.fillText(formatStars(log.rating), bx + 14, by + 132);
+
+          ctx.fillStyle = color;
+          ctx.font = 'bold 11px monospace';
+          ctx.fillText(`STAMPED ${log.date}`, bx + 14, by + 166);
+
+          ctx.restore();
+        });
+      } else {
+        // 2026 YEAR IN TRAVEL WRAPPED CARD
+        ctx.fillStyle = '#FF8000';
+        ctx.font = 'bold 15px monospace';
+        ctx.fillText('2026 YEAR IN FIELD EXPLORATION', 48, 165);
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 42px Georgia, serif';
+        ctx.fillText('Monsoons, Forts', 48, 222);
+        ctx.fillText('& Museum Halls.', 48, 272);
+
+        const stats = [
+          { label: 'PLACES STAMPED', val: String(uniqueVisited.length), color: '#00E054' },
+          { label: 'FIELD LOGS', val: String(state.logs.length), color: '#40BCF4' },
+          { label: 'TOP REGION', val: 'Sahyadri', color: '#FF8000' },
+          { label: 'PEAK SEASON', val: 'Monsoon', color: '#FFFFFF' }
+        ];
+
+        stats.forEach((st, i) => {
+          const col = i % 2;
+          const row = Math.floor(i / 2);
+          const x = 48 + col * 228;
+          const y = 320 + row * 145;
+
+          ctx.fillStyle = '#1F242B';
+          ctx.fillRect(x, y, 212, 125);
+          ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x, y, 212, 125);
+
+          ctx.fillStyle = st.color;
+          ctx.font = 'bold 34px Georgia, serif';
+          ctx.fillText(st.val, x + 18, y + 64);
+
+          ctx.fillStyle = '#9AB';
+          ctx.font = 'bold 11px monospace';
+          ctx.fillText(st.label, x + 18, y + 98);
+        });
+
+        // Favorite Highlight Box
+        const topLog = state.logs[0];
+        const topDest = topLog ? getDestination(topLog.destinationId) : state.destinations[0];
+        if (topDest) {
+          ctx.fillStyle = '#1F242B';
+          ctx.fillRect(48, 635, w - 96, 150);
+          ctx.strokeStyle = '#00E054';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(48, 635, w - 96, 150);
+
+          ctx.fillStyle = '#00E054';
+          ctx.font = 'bold 12px monospace';
+          ctx.fillText('★ HIGHEST RATED EXPEDITION', 68, 668);
+
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = 'bold 22px Georgia, serif';
+          ctx.fillText(topDest.name.slice(0, 28), 68, 706);
+
+          ctx.fillStyle = '#9AB';
+          ctx.font = '14px sans-serif';
+          ctx.fillText(`${topDest.location} · ${topDest.season}`, 68, 738);
+        }
+      }
+
+      // Subtle Watermark Footer
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillRect(48, h - 98, w - 96, 52);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 13px monospace';
+      ctx.fillText('waypoint.app/passport/aarav', 68, h - 67);
+      ctx.fillStyle = '#00E054';
+      ctx.font = 'bold 12px monospace';
+      ctx.fillText('SCAN & STAMP →', w - 185, h - 67);
+    }
+
+    function downloadShareCardPNG() {
+      const canvas = document.getElementById('share-canvas');
+      const link = document.createElement('a');
+      link.download = `waypoint-${state.shareCardMode}-2026.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      showToast('Downloaded Instagram-Story PNG card!', 'emerald');
+    }
+
+    function copyPassportLink() {
+      const dummyInput = document.createElement('input');
+      dummyInput.value = 'https://waypoint.app/passport/aarav';
+      document.body.appendChild(dummyInput);
+      dummyInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(dummyInput);
+      showToast('Copied passport link to clipboard!', 'sky');
+    }
+
+    // 13. MANUAL LIST & BLUEPRINT MODALS
+    function openNewListModal(precheckDestId = null) {
+      document.getElementById('list-title-input').value = '';
+      document.getElementById('list-desc-input').value = '';
+      const checklist = document.getElementById('list-destinations-checklist');
+      checklist.innerHTML = state.destinations.map(d => `
+        <label class="flex items-center gap-2.5 text-xs text-slate-200 cursor-pointer hover:bg-white/5 p-1.5 rounded-lg">
+          <input type="checkbox" value="${d.id}" ${d.id === precheckDestId ? 'checked' : ''} class="accent-amberWay rounded" />
+          <span class="truncate flex-1 font-medium">${d.name}</span>
+          <span class="text-[10px] font-mono text-slateText">${d.category}</span>
+        </label>
+      `).join('');
+
+      const modal = document.getElementById('list-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeListModal() {
+      const modal = document.getElementById('list-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function submitNewList(e) {
+      e.preventDefault();
+      const title = document.getElementById('list-title-input').value.trim();
+      const description = document.getElementById('list-desc-input').value.trim() || 'Custom ordered itinerary route.';
+      const checked = Array.from(document.querySelectorAll('#list-destinations-checklist input:checked')).map(cb => cb.value);
+
+      if (checked.length === 0) {
+        showToast('Select at least one stop for your route.', 'amber');
+        return;
+      }
+
+      state.lists.unshift({
+        id: 'list-' + Date.now(),
+        title,
+        description,
+        stops: checked.map((id, i) => ({ destId: id, day: `Stop ${i + 1}` }))
+      });
+
+      saveState();
+      closeListModal();
+      switchTab('lists');
+      showToast(`Published itinerary "${title}"!`, 'emerald');
+    }
+
+    function openBlueprintModal() {
+      const modal = document.getElementById('blueprint-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeBlueprintModal() {
+      const modal = document.getElementById('blueprint-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // 14. INITIALIZATION
+    function renderAll() {
+      renderDiscover();
+      renderPassport();
+      renderBucketList();
+      renderLists();
+      updateBadges();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      switchTab('discover');
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>

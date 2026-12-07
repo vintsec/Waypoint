@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    background-color: #14181C;
+    color: #E2E8F0;
+    font-family: 'Inter', sans-serif;
+    background-image:
+      radial-gradient(circle at 12% 35%, rgba(0, 224, 84, 0.04) 0%, transparent 45%),
+      radial-gradient(circle at 88% 15%, rgba(255, 128, 0, 0.05) 0%, transparent 45%);
+  }
+}
+
+.font-serif {
+  font-family: 'Playfair Display', serif;
+}
+
+.font-sans {
+  font-family: 'Inter', sans-serif;
+}
+
+.font-mono {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+/* Subtle topographic pattern */
+.topo-bg {
+  background-image: url("data:image/svg+xml,%3Csvg width='100' height='100' viewBox='0 0 100 100' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M11 18c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm48 25c3.866 0 7-3.134 7-7s-3.134-7-7-7-7 3.134-7 7 3.134 7 7 7zm-43-7c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm63 31c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zM34 90c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3zm56-76c1.657 0 3-1.343 3-3s-1.343-3-3-3-3 1.343-3 3 1.343 3 3 3z' fill='%23ffffff' fill-opacity='0.025' fill-rule='evenodd'/%3E%3C/svg%3E");
+}
+
+/* Letterboxd-style card hover glow */
+.poster-card {
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.22s ease;
+}
+.poster-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 14px 30px -8px rgba(0, 0, 0, 0.8), 0 0 0 2px #00E054;
+}
+
+/* Inked Passport Stamp */
+.passport-stamp {
+  position: relative;
+  border: 2px dashed currentColor;
+  box-shadow: inset 0 0 14px rgba(0,0,0,0.3);
+  background-image: radial-gradient(rgba(255,255,255,0.03) 1px, transparent 0);
+  background-size: 7px 7px;
+}
+.passport-stamp::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid currentColor;
+  border-radius: inherit;
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* Radar scan pulse for Magic Photo-Roll */
+@keyframes scanLine {
+  0% { transform: translateY(0%); opacity: 0.2; }
+  50% { opacity: 1; }
+  100% { transform: translateY(100%); opacity: 0.2; }
+}
+.scanner-beam {
+  animation: scanLine 1.6s ease-in-out infinite alternate;
+}

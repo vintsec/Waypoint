@@ -1,0 +1,11 @@
+name = "waypoint-passport"
+compatibility_date = "2026-03-01"
+
+[pages_build]
+command = "npm run build"
+output_dir = "dist"
+
+[vars]
+# GEMINI_API_KEY can be configured via Cloudflare Pages environment variables or Cloudflare Secrets
+# Optional Cloudflare AI Gateway URL override:
+# AI_GATEWAY_URL = "https://gateway.ai.cloudflare.com/v1/<account_id>/<gateway_name>/google-ai-studio"
